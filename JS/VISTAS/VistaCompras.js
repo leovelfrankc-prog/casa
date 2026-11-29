@@ -406,6 +406,7 @@ export class VistaCompras extends Vista {
             }
 
             this.modal?.cerrar();
+            window.motor.cambiarVista("inicio");
 
         } catch (error) {
             console.error("Error al guardar gastos:", error);
