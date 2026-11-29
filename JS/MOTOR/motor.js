@@ -152,6 +152,6 @@ if (menuContainer) {
 }
 
 // Vista inicial
-motor.cambiarVista("Compras");
+motor.cambiarVista("Inicio");
 
 window.motor = motor;
