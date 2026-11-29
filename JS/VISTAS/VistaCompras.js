@@ -19,6 +19,7 @@ export class VistaCompras extends Vista {
         this.modal = null;
         this.datosTicket = [];
         this.metadatosFactura = {};
+        this.imagenBase64 = "";          // ← se guarda el Base64 aquí
     }
 
     inicializar() {
@@ -243,6 +244,9 @@ export class VistaCompras extends Vista {
             return;
         }
 
+        // Guardamos el Base64 para usarlo al guardar la factura
+        this.imagenBase64 = imagenBase64;
+
         if (!window.motor || typeof window.motor.enviarAccion !== "function") {
             alert("No se encontró window.motor.enviarAccion para consultar al backend.");
             return;
@@ -252,7 +256,6 @@ export class VistaCompras extends Vista {
             this.crearModalConTabla();
         }
 
-        // Guardamos el texto original de forma segura
         const textoOriginalBtn = this.btnAnalizar?.elemento?.textContent || "🤖 Analizar Ticket";
 
         if (this.btnAnalizar?.elemento) {
@@ -280,7 +283,6 @@ export class VistaCompras extends Vista {
             console.error("Error al consultar IA para analizar ticket:", error);
             alert(`Error al analizar el ticket: ${error.message || error}`);
         } finally {
-            // Restauración segura del botón
             if (this.btnAnalizar?.elemento) {
                 this.btnAnalizar.elemento.disabled = false;
                 this.btnAnalizar.elemento.textContent = textoOriginalBtn;
@@ -353,67 +355,69 @@ export class VistaCompras extends Vista {
     }
 
     async guardarGastos() {
-    if (!this.datosTicket.length) {
-        alert("No hay gastos para guardar.");
-        return;
-    }
-
-    const fechaCompra = this.obtenerFechaCompra();
-    const totalCalculado =
-        Math.round(
-            this.datosTicket.reduce((acc, item) => acc + (Number(item.importe) || 0), 0) * 100
-        ) / 100;
-
-    // Datos listos para crearFacturaValidada
-    const cargaGuardado = {
-        fecha: fechaCompra,
-        importeTotal: totalCalculado,
-        responsable: window.motor?.idUsuario || "USR-0001",
-        metadatos: this.metadatosFactura || {},
-        items: this.datosTicket,
-        nombreArchivo: this.obtenerNombreArchivo()
-    };
-
-    // Deshabilitar botón mientras se guarda
-    const btnAceptar = this.modal?.elemento?.querySelector?.(".btn-primary");
-    if (btnAceptar) {
-        btnAceptar.disabled = true;
-        btnAceptar.textContent = "⏳ Guardando...";
-    }
-
-    try {
-        if (!window.motor || typeof window.motor.enviarAccion !== "function") {
-            throw new Error("No se encontró window.motor.enviarAccion");
+        if (!this.datosTicket.length) {
+            alert("No hay gastos para guardar.");
+            return;
         }
 
-        const resultado = await window.motor.enviarAccion(
-            "guardarCompraValidada",
-            cargaGuardado
-        );
+        const fechaCompra = this.obtenerFechaCompra();
+        const totalCalculado =
+            Math.round(
+                this.datosTicket.reduce((acc, item) => acc + (Number(item.importe) || 0), 0) * 100
+            ) / 100;
 
-        console.log("Factura guardada:", resultado);
-        alert(`Factura guardada correctamente\nID: ${resultado.idFactura || "—"}`);
+        const cargaGuardado = {
+            fecha: fechaCompra,
+            importeTotal: totalCalculado,
+            responsable: window.motor?.idUsuario || "USR-0001",
+            metadatos: this.metadatosFactura || {},
+            items: this.datosTicket,
+            nombreArchivo: this.obtenerNombreArchivo(),
+            imagenBase64: this.imagenBase64          // ← se envía el Base64
+        };
 
-        // Limpiar
-        this.datosTicket = [];
-        this.metadatosFactura = {};
-
-        if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
-            this.inputArchivo.limpiar();
-        }
-
-        this.modal?.cerrar();
-
-    } catch (error) {
-        console.error("Error al guardar gastos:", error);
-        alert(`No se pudieron guardar los gastos:\n${error.message || error}`);
-    } finally {
+        // Deshabilitar botón mientras se guarda
+        const btnAceptar = this.modal?.elemento?.querySelector?.(".btn-primary");
         if (btnAceptar) {
-            btnAceptar.disabled = false;
-            btnAceptar.textContent = "💾 Guardar";
+            btnAceptar.disabled = true;
+            btnAceptar.textContent = "⏳ Guardando...";
+        }
+
+        try {
+            if (!window.motor || typeof window.motor.enviarAccion !== "function") {
+                throw new Error("No se encontró window.motor.enviarAccion");
+            }
+
+            const resultado = await window.motor.enviarAccion(
+                "guardarCompraValidada",
+                cargaGuardado
+            );
+
+            console.log("Factura guardada:", resultado);
+            alert(`Factura guardada correctamente\nID: ${resultado?.idFactura || "—"}`);
+
+            // Limpiar
+            this.datosTicket = [];
+            this.metadatosFactura = {};
+            this.imagenBase64 = "";
+
+            if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
+                this.inputArchivo.limpiar();
+            }
+
+            this.modal?.cerrar();
+
+        } catch (error) {
+            console.error("Error al guardar gastos:", error);
+            alert(`No se pudieron guardar los gastos:\n${error.message || error}`);
+        } finally {
+            if (btnAceptar) {
+                btnAceptar.disabled = false;
+                btnAceptar.textContent = "💾 Guardar";
+            }
         }
     }
-}
+
     destruir() {
         if (this.inputArchivo && typeof this.inputArchivo.destruir === "function") {
             this.inputArchivo.destruir();
