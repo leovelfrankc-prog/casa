@@ -406,12 +406,19 @@ export class VistaCompras extends Vista {
             this.datosTicket = [];
             this.metadatosFactura = {};
             this.imagenBase64 = "";
+console.log("ANTES DE LIMPIAR", {
+    archivo: this.inputArchivo,
+    base64: this.inputArchivo?.obtenerBase64?.()
+});
 
             // Limpia el InputArchivo (quita imagen, base64, archivo y restaura botones)
             if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
-                this.inputArchivo.limpiar();
-            }
-
+    console.log("LLAMANDO LIMPIAR");
+    this.inputArchivo.limpiar();
+}
+console.log("DESPUES DE LIMPIAR", {
+    base64: this.inputArchivo?.obtenerBase64?.()
+});
             // Cerrar modal y cambiar de vista
             this.modal?.cerrar();
             window.motor.cambiarVista("Inicio");
