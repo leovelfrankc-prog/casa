@@ -6,7 +6,6 @@ export class Vista extends Contenedor {
 
         super("div", config);
 
-        this.inicializar();
     }
 
     inicializar() {
