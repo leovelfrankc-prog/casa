@@ -63,9 +63,10 @@ export class VistaCompras extends Vista {
         labelArchivo.elemento.className = "form-label fw-bold";
         labelArchivo.elemento.textContent = "Comprobante / Ticket";
 
+        // IMPORTANTE: autoIniciar: false → la cámara NO se abre sola
         const archivoInstancia = new InputArchivo({
             obligatorio: true,
-            autoIniciar: true,
+            autoIniciar: false,
             facingMode: "environment"
         });
         this.inputArchivo = archivoInstancia;
@@ -144,42 +145,6 @@ export class VistaCompras extends Vista {
         return inputFileEl?.files?.[0]?.name || "ticket.jpg";
     }
 
-    /**
-     * Limpia completamente el InputArchivo y la memoria asociada
-     */
-    limpiarInputArchivo() {
-        try {
-            // 1. Método oficial del componente (si existe)
-            if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
-                this.inputArchivo.limpiar();
-            }
-
-            // 2. Reset del input nativo (más agresivo)
-            const inputFileEl =
-                this.inputArchivo?.inputFallback ||
-                this.inputArchivo?.elemento?.querySelector?.('input[type="file"]') ||
-                this.elemento?.querySelector?.('input[type="file"]') ||
-                null;
-
-            if (inputFileEl) {
-                inputFileEl.value = "";
-            }
-
-            // 3. Limpiar posibles propiedades internas de memoria
-            if (this.inputArchivo) {
-                if ("base64" in this.inputArchivo) this.inputArchivo.base64 = null;
-                if ("archivo" in this.inputArchivo) this.inputArchivo.archivo = null;
-                if ("_base64" in this.inputArchivo) this.inputArchivo._base64 = null;
-                if ("_archivo" in this.inputArchivo) this.inputArchivo._archivo = null;
-            }
-        } catch (e) {
-            console.warn("No se pudo limpiar completamente InputArchivo:", e);
-        }
-
-        // Siempre limpiamos nuestra copia
-        this.imagenBase64 = "";
-    }
-
     crearModalConTabla() {
         try {
             this.tablaResultados = new Tabla({
@@ -203,16 +168,12 @@ export class VistaCompras extends Vista {
             this.modal.establecerTamaño("lg");
             this.modal.establecerCuerpo(this.tablaResultados);
 
-            // Importante: no dejamos que el modal se cierre solo.
-            // Controlamos el cierre nosotros después de la respuesta del backend.
             this.modal.agregarBotonesAceptarCancelar({
                 textoAceptar: "💾 Guardar",
                 textoCancelar: "Cancelar",
                 onAceptar: () => {
-                    // No devolvemos nada ni cerramos aquí
                     this.guardarGastos();
                 },
-                // Si tu Modal tiene opción para evitar el cierre automático:
                 cerrarAlAceptar: false
             });
 
@@ -392,89 +353,84 @@ export class VistaCompras extends Vista {
         this.poblarTabla();
     }
 
-async guardarGastos() {
-    if (!this.datosTicket.length) {
-        alert("No hay gastos para guardar.");
-        return;
-    }
-
-    const fechaCompra = this.obtenerFechaCompra();
-    const totalCalculado =
-        Math.round(
-            this.datosTicket.reduce((acc, item) => acc + (Number(item.importe) || 0), 0) * 100
-        ) / 100;
-
-    const cargaGuardado = {
-        fecha: fechaCompra,
-        importeTotal: totalCalculado,
-        responsable: window.motor?.idUsuario || "USR-0001",
-        metadatos: this.metadatosFactura || {},
-        items: this.datosTicket,
-        nombreArchivo: this.obtenerNombreArchivo(),
-        imagenBase64: this.imagenBase64
-    };
-
-    // Botones del modal
-    const btnAceptar = this.modal?.elemento?.querySelector?.(".btn-primary") ||
-                       this.modal?.elemento?.querySelector?.("button.btn-primary");
-
-    const btnCancelar = this.modal?.elemento?.querySelector?.(".btn-secondary") ||
-                        this.modal?.elemento?.querySelector?.("button.btn-outline-secondary");
-
-    // Desactivar botones mientras se espera la respuesta
-    if (btnAceptar) {
-        btnAceptar.disabled = true;
-        btnAceptar.textContent = "⏳ Guardando...";
-    }
-    if (btnCancelar) {
-        btnCancelar.disabled = true;
-    }
-
-    try {
-        if (!window.motor || typeof window.motor.enviarAccion !== "function") {
-            throw new Error("No se encontró window.motor.enviarAccion");
+    async guardarGastos() {
+        if (!this.datosTicket.length) {
+            alert("No hay gastos para guardar.");
+            return;
         }
 
-        // Esperamos la respuesta del backend
-        const resultado = await window.motor.enviarAccion(
-            "guardarCompraValidada",
-            cargaGuardado
-        );
+        const fechaCompra = this.obtenerFechaCompra();
+        const totalCalculado =
+            Math.round(
+                this.datosTicket.reduce((acc, item) => acc + (Number(item.importe) || 0), 0) * 100
+            ) / 100;
 
-        console.log("Factura guardada:", resultado);
-        alert(`Factura guardada correctamente\nID: ${resultado?.idFactura || "—"}`);
+        const cargaGuardado = {
+            fecha: fechaCompra,
+            importeTotal: totalCalculado,
+            responsable: window.motor?.idUsuario || "USR-0001",
+            metadatos: this.metadatosFactura || {},
+            items: this.datosTicket,
+            nombreArchivo: this.obtenerNombreArchivo(),
+            imagenBase64: this.imagenBase64
+        };
 
-        // ===== ÉXITO: limpiamos todo =====
-        this.datosTicket = [];
-        this.metadatosFactura = {};
-        this.imagenBase64 = "";
+        const btnAceptar = this.modal?.elemento?.querySelector?.(".btn-primary") ||
+                           this.modal?.elemento?.querySelector?.("button.btn-primary");
 
-        // Limpieza correcta del InputArchivo
-        if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
-            this.inputArchivo.limpiar();
-        }
+        const btnCancelar = this.modal?.elemento?.querySelector?.(".btn-secondary") ||
+                            this.modal?.elemento?.querySelector?.("button.btn-outline-secondary");
 
-        // Cerrar modal y cambiar de vista
-        this.modal?.cerrar();
-        window.motor.cambiarVista("Inicio");
-
-    } catch (error) {
-        console.error("Error al guardar gastos:", error);
-        alert(`No se pudieron guardar los gastos:\n${error.message || error}`);
-        // El modal se queda abierto para que el usuario pueda reintentar
-    } finally {
-        // Reactivar botones siempre
         if (btnAceptar) {
-            btnAceptar.disabled = false;
-            btnAceptar.textContent = "💾 Guardar";
+            btnAceptar.disabled = true;
+            btnAceptar.textContent = "⏳ Guardando...";
         }
         if (btnCancelar) {
-            btnCancelar.disabled = false;
+            btnCancelar.disabled = true;
+        }
+
+        try {
+            if (!window.motor || typeof window.motor.enviarAccion !== "function") {
+                throw new Error("No se encontró window.motor.enviarAccion");
+            }
+
+            const resultado = await window.motor.enviarAccion(
+                "guardarCompraValidada",
+                cargaGuardado
+            );
+
+            console.log("Factura guardada:", resultado);
+            alert(`Factura guardada correctamente\nID: ${resultado?.idFactura || "—"}`);
+
+            // ===== LIMPIEZA COMPLETA =====
+            this.datosTicket = [];
+            this.metadatosFactura = {};
+            this.imagenBase64 = "";
+
+            // Limpia el InputArchivo (quita imagen, base64, archivo y restaura botones)
+            if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
+                this.inputArchivo.limpiar();
+            }
+
+            // Cerrar modal y cambiar de vista
+            this.modal?.cerrar();
+            window.motor.cambiarVista("Inicio");
+
+        } catch (error) {
+            console.error("Error al guardar gastos:", error);
+            alert(`No se pudieron guardar los gastos:\n${error.message || error}`);
+        } finally {
+            if (btnAceptar) {
+                btnAceptar.disabled = false;
+                btnAceptar.textContent = "💾 Guardar";
+            }
+            if (btnCancelar) {
+                btnCancelar.disabled = false;
+            }
         }
     }
-}
+
     destruir() {
-        this.limpiarInputArchivo();
         if (this.inputArchivo && typeof this.inputArchivo.destruir === "function") {
             this.inputArchivo.destruir();
         }
