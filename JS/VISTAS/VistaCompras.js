@@ -144,6 +144,42 @@ export class VistaCompras extends Vista {
         return inputFileEl?.files?.[0]?.name || "ticket.jpg";
     }
 
+    /**
+     * Limpia completamente el InputArchivo y la memoria asociada
+     */
+    limpiarInputArchivo() {
+        try {
+            // 1. Método oficial del componente (si existe)
+            if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
+                this.inputArchivo.limpiar();
+            }
+
+            // 2. Reset del input nativo (más agresivo)
+            const inputFileEl =
+                this.inputArchivo?.inputFallback ||
+                this.inputArchivo?.elemento?.querySelector?.('input[type="file"]') ||
+                this.elemento?.querySelector?.('input[type="file"]') ||
+                null;
+
+            if (inputFileEl) {
+                inputFileEl.value = "";
+            }
+
+            // 3. Limpiar posibles propiedades internas de memoria
+            if (this.inputArchivo) {
+                if ("base64" in this.inputArchivo) this.inputArchivo.base64 = null;
+                if ("archivo" in this.inputArchivo) this.inputArchivo.archivo = null;
+                if ("_base64" in this.inputArchivo) this.inputArchivo._base64 = null;
+                if ("_archivo" in this.inputArchivo) this.inputArchivo._archivo = null;
+            }
+        } catch (e) {
+            console.warn("No se pudo limpiar completamente InputArchivo:", e);
+        }
+
+        // Siempre limpiamos nuestra copia
+        this.imagenBase64 = "";
+    }
+
     crearModalConTabla() {
         try {
             this.tablaResultados = new Tabla({
@@ -167,12 +203,17 @@ export class VistaCompras extends Vista {
             this.modal.establecerTamaño("lg");
             this.modal.establecerCuerpo(this.tablaResultados);
 
+            // Importante: no dejamos que el modal se cierre solo.
+            // Controlamos el cierre nosotros después de la respuesta del backend.
             this.modal.agregarBotonesAceptarCancelar({
                 textoAceptar: "💾 Guardar",
                 textoCancelar: "Cancelar",
                 onAceptar: () => {
+                    // No devolvemos nada ni cerramos aquí
                     this.guardarGastos();
-                }
+                },
+                // Si tu Modal tiene opción para evitar el cierre automático:
+                cerrarAlAceptar: false
             });
 
             console.log("Modal y Tabla creados correctamente");
@@ -373,10 +414,21 @@ export class VistaCompras extends Vista {
             imagenBase64: this.imagenBase64
         };
 
-        const btnAceptar = this.modal?.elemento?.querySelector?.(".btn-primary");
+        // Buscamos el botón Aceptar del modal
+        const btnAceptar = this.modal?.elemento?.querySelector?.(".btn-primary") ||
+                           this.modal?.elemento?.querySelector?.("button.btn-primary");
+
+        // Desactivamos el botón y mostramos estado de carga
         if (btnAceptar) {
             btnAceptar.disabled = true;
             btnAceptar.textContent = "⏳ Guardando...";
+        }
+
+        // También desactivamos el botón Cancelar para evitar cerrar a medias
+        const btnCancelar = this.modal?.elemento?.querySelector?.(".btn-secondary") ||
+                            this.modal?.elemento?.querySelector?.("button.btn-outline-secondary");
+        if (btnCancelar) {
+            btnCancelar.disabled = true;
         }
 
         try {
@@ -384,6 +436,7 @@ export class VistaCompras extends Vista {
                 throw new Error("No se encontró window.motor.enviarAccion");
             }
 
+            // Esperamos la respuesta del backend
             const resultado = await window.motor.enviarAccion(
                 "guardarCompraValidada",
                 cargaGuardado
@@ -392,32 +445,36 @@ export class VistaCompras extends Vista {
             console.log("Factura guardada:", resultado);
             alert(`Factura guardada correctamente\nID: ${resultado?.idFactura || "—"}`);
 
-            // Limpiar
+            // ===== ÉXITO: limpiamos todo y cerramos =====
             this.datosTicket = [];
             this.metadatosFactura = {};
-            this.imagenBase64 = "";
+            this.limpiarInputArchivo();          // ← limpieza completa
 
-            if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
-                this.inputArchivo.limpiar();
-            }
-
+            // Ahora sí cerramos el modal
             this.modal?.cerrar();
 
-            // Cambiar a la vista Inicio (con mayúscula)
+            // Cambiamos de vista
             window.motor.cambiarVista("Inicio");
 
         } catch (error) {
             console.error("Error al guardar gastos:", error);
             alert(`No se pudieron guardar los gastos:\n${error.message || error}`);
+
+            // En caso de error dejamos el modal abierto y reactivamos botones
         } finally {
+            // Reactivamos botones siempre (tanto en éxito como en error)
             if (btnAceptar) {
                 btnAceptar.disabled = false;
                 btnAceptar.textContent = "💾 Guardar";
+            }
+            if (btnCancelar) {
+                btnCancelar.disabled = false;
             }
         }
     }
 
     destruir() {
+        this.limpiarInputArchivo();
         if (this.inputArchivo && typeof this.inputArchivo.destruir === "function") {
             this.inputArchivo.destruir();
         }
