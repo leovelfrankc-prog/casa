@@ -10,19 +10,26 @@ import {
 } from "../REGISTRO.js";
 
 export class VistaCompras extends Vista {
+
     constructor() {
+
         super();
+
         this.inputArchivo = null;
         this.inputFecha = null;
         this.btnAnalizar = null;
         this.tablaResultados = null;
         this.modal = null;
+
         this.datosTicket = [];
         this.metadatosFactura = {};
         this.imagenBase64 = "";
+
+        this.inicializar();
     }
 
-    inicializar() {
+}
+inicializar() {
         this.aplicarConfiguracion({
             className: "container py-4"
         });
