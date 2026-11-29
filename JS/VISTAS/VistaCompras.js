@@ -65,10 +65,10 @@ export class VistaCompras extends Vista {
 
         // IMPORTANTE: autoIniciar: false → la cámara NO se abre sola
         const archivoInstancia = new InputArchivo({
-            obligatorio: true,
-            autoIniciar: false,
-            facingMode: "environment"
-        });
+    obligatorio: true,
+    autoIniciar: false,          // ← importante
+    facingMode: "environment"
+});
         this.inputArchivo = archivoInstancia;
 
         colArchivo.agregar(labelArchivo).agregar(archivoInstancia);
