@@ -12,7 +12,6 @@ import {
 export class VistaCompras extends Vista {
 
     constructor() {
-
         super();
 
         this.inputArchivo = null;
@@ -28,8 +27,7 @@ export class VistaCompras extends Vista {
         this.inicializar();
     }
 
-}
-inicializar() {
+    inicializar() {
         this.aplicarConfiguracion({
             className: "container py-4"
         });
@@ -70,18 +68,12 @@ inicializar() {
         labelArchivo.elemento.className = "form-label fw-bold";
         labelArchivo.elemento.textContent = "Comprobante / Ticket";
 
-        // IMPORTANTE: autoIniciar: false → la cámara NO se abre sola
         const archivoInstancia = new InputArchivo({
-    obligatorio: true,
-    autoIniciar: false,          // ← importante
-    facingMode: "environment"
-});
+            obligatorio: true,
+            autoIniciar: false,
+            facingMode: "environment"
+        });
         this.inputArchivo = archivoInstancia;
-        console.log("INPUT ARCHIVO", this.inputArchivo);
-console.log("TIPO", typeof this.inputArchivo);
-console.log("LIMPIAR", this.inputArchivo?.limpiar);
-console.log("TIPO LIMPIAR", typeof this.inputArchivo?.limpiar);
-console.log("CONSTRUCTOR", this.inputArchivo?.constructor?.name);
 
         colArchivo.agregar(labelArchivo).agregar(archivoInstancia);
 
@@ -189,7 +181,6 @@ console.log("CONSTRUCTOR", this.inputArchivo?.constructor?.name);
                 cerrarAlAceptar: false
             });
 
-            console.log("Modal y Tabla creados correctamente");
         } catch (error) {
             console.error("Error al crear Modal/Tabla:", error);
         }
@@ -418,25 +409,11 @@ console.log("CONSTRUCTOR", this.inputArchivo?.constructor?.name);
             this.datosTicket = [];
             this.metadatosFactura = {};
             this.imagenBase64 = "";
-console.log("ANTES DE LIMPIAR", {
-    archivo: this.inputArchivo,
-    base64: this.inputArchivo?.obtenerBase64?.()
-});
-            console.log("INPUT ARCHIVO", this.inputArchivo);
-console.log("TIPO", typeof this.inputArchivo);
-console.log("LIMPIAR", this.inputArchivo?.limpiar);
-console.log("TIPO LIMPIAR", typeof this.inputArchivo?.limpiar);
-console.log("CONSTRUCTOR", this.inputArchivo?.constructor?.name);
 
-            // Limpia el InputArchivo (quita imagen, base64, archivo y restaura botones)
             if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
-    console.log("LLAMANDO LIMPIAR");
-    this.inputArchivo.limpiar();
-}
-console.log("DESPUES DE LIMPIAR", {
-    base64: this.inputArchivo?.obtenerBase64?.()
-});
-            // Cerrar modal y cambiar de vista
+                this.inputArchivo.limpiar();
+            }
+
             this.modal?.cerrar();
             window.motor.cambiarVista("Inicio");
 
