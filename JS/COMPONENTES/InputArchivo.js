@@ -6,7 +6,8 @@ export class InputArchivo extends Componente {
         super("div");
 
         this.obligatorio = Boolean(config.obligatorio);
-        this.autoIniciar = config.autoIniciar !== false;
+        // Por defecto NO se abre la cámara
+        this.autoIniciar = config.autoIniciar === true;
         this.facingMode = config.facingMode || "environment";
         this.accept = config.accept || "image/*";
         this.maxSize = config.maxSize || 5 * 1024 * 1024;
@@ -22,12 +23,8 @@ export class InputArchivo extends Componente {
 
         this._construirUI();
 
-        if (this.autoIniciar) {
-            requestAnimationFrame(() => this.iniciarCamara());
-        } else {
-            this.video.classList.add("d-none");
-            this.btnCapturar.classList.add("d-none");
-        }
+        // Estado inicial limpio (sin cámara abierta)
+        this._estadoInicial();
     }
 
     _construirUI() {
@@ -50,7 +47,6 @@ export class InputArchivo extends Componente {
         this.canvas = document.createElement("canvas");
         this.canvas.className = "d-none";
 
-        // Input oculto para galería / archivo (sin 'capture' para permitir elegir de la galería)
         this.inputFallback = document.createElement("input");
         this.inputFallback.type = "file";
         this.inputFallback.accept = this.accept;
@@ -77,7 +73,12 @@ export class InputArchivo extends Componente {
         this.btnCapturar.className = "btn btn-primary fw-bold px-4";
         this.btnCapturar.textContent = "📸 Capturar foto";
         this.btnCapturar.addEventListener("click", async () => {
-            await this.capturarFoto();
+            // Abrir cámara y luego capturar
+            await this.iniciarCamara();
+            // Pequeña espera para que haya fotograma
+            setTimeout(async () => {
+                await this.capturarFoto();
+            }, 450);
         });
 
         this.btnRepetir = document.createElement("button");
@@ -98,8 +99,25 @@ export class InputArchivo extends Componente {
         });
 
         controles.append(this.btnCapturar, this.btnRepetir, this.btnArchivo);
-
         this.elemento.append(wrapper, controles);
+    }
+
+    /** Restaura el componente al estado inicial (sin imagen ni cámara) */
+    _estadoInicial() {
+        this.detenerCamara();
+
+        this.archivo = null;
+        this.base64 = null;
+        this.inputFallback.value = "";
+
+        this.previewImg.src = "";
+        this.previewImg.classList.add("d-none");
+
+        this.video.classList.add("d-none");
+        this.video.srcObject = null;
+
+        this.btnCapturar.classList.remove("d-none");
+        this.btnRepetir.classList.add("d-none");
     }
 
     _mostrarVistaPrevia(src) {
@@ -144,9 +162,10 @@ export class InputArchivo extends Componente {
 
             await this.video.play();
         } catch (error) {
-            console.warn("No se pudo abrir la cámara en vivo, se mantiene selección de archivo:", error);
+            console.warn("No se pudo abrir la cámara:", error);
             this.video.classList.add("d-none");
             this.btnCapturar.classList.add("d-none");
+            alert("No se pudo acceder a la cámara. Usa la opción de Galería / Archivo.");
         }
     }
 
@@ -164,7 +183,7 @@ export class InputArchivo extends Componente {
 
         const blob = await this._canvasToBlobPromesa("image/jpeg", 0.85);
         if (!blob) {
-            console.error("capturarFoto: no se pudo generar el Blob desde el canvas.");
+            console.error("capturarFoto: no se pudo generar el Blob.");
             return null;
         }
 
@@ -184,17 +203,7 @@ export class InputArchivo extends Componente {
     }
 
     async repetirFoto() {
-        this.inputFallback.value = "";
-        this.archivo = null;
-        this.base64 = null;
-        this.previewImg.src = "";
-        this.previewImg.classList.add("d-none");
-
-        if (this.autoIniciar) {
-            await this.iniciarCamara();
-        } else {
-            this.btnRepetir.classList.add("d-none");
-        }
+        this.limpiar();   // vuelve al estado inicial
     }
 
     detenerCamara() {
@@ -268,25 +277,16 @@ export class InputArchivo extends Componente {
         return this.base64;
     }
 
+    /**
+     * Reinicia completamente el componente
+     */
     limpiar() {
-        this.inputFallback.value = "";
-        this.archivo = null;
-        this.base64 = null;
-        this.previewImg.src = "";
-        this.previewImg.classList.add("d-none");
-        this.btnRepetir.classList.add("d-none");
-
-        if (this.autoIniciar) {
-            this.iniciarCamara();
-        }
-
+        this._estadoInicial();
         return this;
     }
 
     esValido() {
-        if (!this.obligatorio) {
-            return true;
-        }
+        if (!this.obligatorio) return true;
         return this.archivo !== null;
     }
 
