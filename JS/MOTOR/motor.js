@@ -14,6 +14,7 @@ class Motor {
     constructor(urlApi = URL_API_APPS_SCRIPT) {
         this.urlApi = urlApi;
         this.instancias = new Map();
+        this.idUsuario="USR-0001";
         console.log("Motor creado");
     }
 
