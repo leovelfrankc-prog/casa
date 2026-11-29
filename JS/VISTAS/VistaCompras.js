@@ -70,6 +70,11 @@ export class VistaCompras extends Vista {
     facingMode: "environment"
 });
         this.inputArchivo = archivoInstancia;
+        console.log("INPUT ARCHIVO", this.inputArchivo);
+console.log("TIPO", typeof this.inputArchivo);
+console.log("LIMPIAR", this.inputArchivo?.limpiar);
+console.log("TIPO LIMPIAR", typeof this.inputArchivo?.limpiar);
+console.log("CONSTRUCTOR", this.inputArchivo?.constructor?.name);
 
         colArchivo.agregar(labelArchivo).agregar(archivoInstancia);
 
@@ -410,6 +415,11 @@ console.log("ANTES DE LIMPIAR", {
     archivo: this.inputArchivo,
     base64: this.inputArchivo?.obtenerBase64?.()
 });
+            console.log("INPUT ARCHIVO", this.inputArchivo);
+console.log("TIPO", typeof this.inputArchivo);
+console.log("LIMPIAR", this.inputArchivo?.limpiar);
+console.log("TIPO LIMPIAR", typeof this.inputArchivo?.limpiar);
+console.log("CONSTRUCTOR", this.inputArchivo?.constructor?.name);
 
             // Limpia el InputArchivo (quita imagen, base64, archivo y restaura botones)
             if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
