@@ -281,9 +281,28 @@ export class InputArchivo extends Componente {
      * Reinicia completamente el componente
      */
     limpiar() {
-        this._estadoInicial();
-        return this;
-    }
+
+    console.log("ANTES", {
+        archivo: this.archivo,
+        base64: this.base64,
+        memoria: this.memoria
+    });
+        this.memoria = {
+        oculto: this.memoria.oculto,
+        deshabilitado: this.memoria.deshabilitado
+    };
+
+
+    this._estadoInicial();
+
+    console.log("DESPUES", {
+        archivo: this.archivo,
+        base64: this.base64,
+        memoria: this.memoria
+    });
+
+    return this;
+}
 
     esValido() {
         if (!this.obligatorio) return true;
