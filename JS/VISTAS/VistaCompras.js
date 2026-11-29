@@ -448,7 +448,7 @@ export class VistaCompras extends Vista {
             // ===== ÉXITO: limpiamos todo y cerramos =====
             this.datosTicket = [];
             this.metadatosFactura = {};
-            this.limpiarInputArchivo();          // ← limpieza completa
+            this.InputArchivo.limpiar();          // ← limpieza completa
 
             // Ahora sí cerramos el modal
             this.modal?.cerrar();
