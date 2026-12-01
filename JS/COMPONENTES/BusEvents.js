@@ -1,4 +1,4 @@
-export class BusEventos {
+export class BusEvents {
   constructor() {
     this.eventos = new Map();
   }
