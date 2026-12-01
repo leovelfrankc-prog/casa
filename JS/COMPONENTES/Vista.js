@@ -1,8 +1,9 @@
-
+import { BusEvents } from "./BusEvents.js";
 class Vista {
-  constructor() {
+  constructor(contenedor) {
     this.bus = new BusEventos();
     this.mapaEventos = {};
+    this.contenedor=contenedor;
   }
 
   /**
