@@ -1,1 +1,1 @@
-//registro de componentes
+import("TablaFacturasPendientes") from TablaFacturasPendientes.js
