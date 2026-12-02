@@ -1,26 +1,36 @@
 import { BusEvents } from "./BusEvents.js";
-class Vista {
-  constructor(contenedor) {
-    this.bus = new BusEventos();
+
+export class Vista {
+  constructor(tag = "section") {
+    this.elemento = document.createElement(tag);
+    this.bus = new BusEvents();
     this.mapaEventos = {};
-    this.contenedor=contenedor;
+    this.componentes = [];
   }
 
-  /**
-   * Registra un mapa de { nombreEvento: handler } en el bus de esta vista.
-   */
+  registrarComponente(componente) {
+    if (componente) {
+      this.componentes.push(componente);
+      if (componente.obtenerElemento) {
+        this.elemento.appendChild(componente.obtenerElemento());
+      }
+    }
+    return componente;
+  }
+
   registrarEventos(mapa = {}) {
     this.limpiarEventos();
-    this.mapaEventos = mapa;
+    this.mapaEventos = {};
 
-    for (const [evento, handler] of Object.entries(this.mapaEventos)) {
-      this.bus.on(evento, handler);
+    for (const [evento, handler] of Object.entries(mapa)) {
+      if (typeof handler === "function") {
+        const boundHandler = handler.bind(this);
+        this.mapaEventos[evento] = boundHandler;
+        this.bus.on(evento, boundHandler);
+      }
     }
   }
 
-  /**
-   * Quita las escuchas registradas mediante mapaEventos.
-   */
   limpiarEventos() {
     for (const [evento, handler] of Object.entries(this.mapaEventos)) {
       this.bus.off(evento, handler);
@@ -28,18 +38,24 @@ class Vista {
     this.mapaEventos = {};
   }
 
-  /**
-   * Devuelve o genera el contenido HTML / nodo de la vista.
-   * El router de Motor lo inserta en el contenedor que corresponda.
-   */
-  render() {
-    return "";
+  obtenerElemento() {
+    return this.elemento;
   }
 
-  /**
-   * Limpia las escuchas al desmontar o cambiar de vista.
-   */
+  render() {
+    return this.elemento;
+  }
+
   destruir() {
+    for (const comp of this.componentes) {
+      if (comp && typeof comp.destruir === "function") {
+        comp.destruir();
+      }
+    }
+    this.componentes = [];
+
     this.limpiarEventos();
+    this.elemento.innerHTML = "";
+    this.elemento.remove();
   }
 }
