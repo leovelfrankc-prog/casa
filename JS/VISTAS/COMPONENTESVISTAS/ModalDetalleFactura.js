@@ -1,16 +1,14 @@
-import { Contenedor,Componente,Boton,Tabla } from "../REGISTRO.js";
+import { Modal,Contenedor,Componente,Boton,Tabla } from "../REGISTRO.js";
 
 
-export class ModalDetalleFactura extends Contenedor {
+
+
+export class ModalDetalleFactura extends Modal {
     constructor(config = {}, bus = null) {
-        super("div", {
+        super({
             id: config.id || "modalDetalleFactura",
-            className: config.className || "modal fade",
-            atributos: {
-                tabindex: "-1",
-                "aria-hidden": "true",
-                ...(config.atributos || {})
-            }
+            titulo: "Detalle de factura",
+            ...config
         });
 
         this.bus = bus;
@@ -19,33 +17,15 @@ export class ModalDetalleFactura extends Contenedor {
             ? config.onCambiarParticipacion
             : null;
         this.botonesFila = [];
-        this._instanciaBootstrap = null;
 
-        this._construirEstructura();
+        this.establecerTamaño("lg");
+        this._construirCuerpo();
     }
 
-    _construirEstructura() {
-        const dialog = new Contenedor("div", { className: "modal-dialog modal-lg" });
-        const content = new Contenedor("div", { className: "modal-content" });
-
-        // Encabezado del modal
-        const header = new Contenedor("div", { className: "modal-header" });
-        this.tituloEl = new Componente("h5", { className: "modal-title" });
-        this.tituloEl.elemento.textContent = "Detalle de factura";
-
-        this.btnCerrarHeader = new Boton({
-            texto: "",
-            className: "btn-close",
-            atributos: { "aria-label": "Cerrar" },
-            eventos: { click: () => this.ocultarModal() }
-        });
-
-        header.agregar(this.tituloEl);
-        header.agregar(this.btnCerrarHeader);
-
-        // Cuerpo con tabla de detalle
-        const body = new Contenedor("div", { className: "modal-body" });
-        this.resumenEl = new Componente("p", { className: "text-muted mb-3" });
+    _construirCuerpo() {
+        const envoltorio = new Contenedor("div");
+        this.resumenEl = new Componente("p");
+        this.resumenEl.elemento.className = "text-muted mb-3";
 
         this.tablaDetalle = new Tabla({
             striped: true,
@@ -59,23 +39,9 @@ export class ModalDetalleFactura extends Contenedor {
             "Participación"
         ]);
 
-        body.agregar(this.resumenEl);
-        body.agregar(this.tablaDetalle);
-
-        // Pie del modal
-        const footer = new Contenedor("div", { className: "modal-footer" });
-        this.btnCerrarFooter = new Boton({
-            texto: "Cerrar",
-            className: "btn btn-secondary",
-            eventos: { click: () => this.ocultarModal() }
-        });
-        footer.agregar(this.btnCerrarFooter);
-
-        content.agregar(header);
-        content.agregar(body);
-        content.agregar(footer);
-        dialog.agregar(content);
-        this.agregar(dialog);
+        envoltorio.agregar(this.resumenEl);
+        envoltorio.agregar(this.tablaDetalle);
+        this.establecerCuerpo(envoltorio);
     }
 
     cargarDetalle(factura, detalles = []) {
@@ -83,10 +49,10 @@ export class ModalDetalleFactura extends Contenedor {
         this._limpiarBotonesFila();
 
         if (factura) {
-            this.tituloEl.elemento.textContent = `Factura #${factura.id ?? ""} — ${factura.concepto ?? ""}`;
+            this.establecerTitulo(`Factura #${factura.id ?? ""} — ${factura.concepto ?? ""}`);
             this.resumenEl.elemento.textContent = `Fecha: ${factura.fecha ?? "-"} | Total: ${factura.total ?? "-"}`;
         } else {
-            this.tituloEl.elemento.textContent = "Detalle de factura";
+            this.establecerTitulo("Detalle de factura");
             this.resumenEl.elemento.textContent = "";
         }
 
@@ -100,9 +66,9 @@ export class ModalDetalleFactura extends Contenedor {
                         const nuevoEstado = !Boolean(item.participa);
                         item.participa = nuevoEstado;
 
-                        btnParticipacion.elemento.textContent = nuevoEstado
-                            ? "Participa (Sí)"
-                            : "No participa";
+                        btnParticipacion.establecerTexto(
+                            nuevoEstado ? "Participa (Sí)" : "No participa"
+                        );
                         btnParticipacion.elemento.className = nuevoEstado
                             ? "btn btn-sm btn-success"
                             : "btn btn-sm btn-outline-secondary";
@@ -137,29 +103,6 @@ export class ModalDetalleFactura extends Contenedor {
         return this;
     }
 
-    mostrarModal() {
-        if (window.bootstrap && window.bootstrap.Modal) {
-            this._instanciaBootstrap = window.bootstrap.Modal.getOrCreateInstance(this.elemento);
-            this._instanciaBootstrap.show();
-        } else {
-            this.elemento.classList.add("show");
-            this.elemento.style.display = "block";
-            this.elemento.removeAttribute("aria-hidden");
-        }
-        return this;
-    }
-
-    ocultarModal() {
-        if (this._instanciaBootstrap) {
-            this._instanciaBootstrap.hide();
-        } else {
-            this.elemento.classList.remove("show");
-            this.elemento.style.display = "none";
-            this.elemento.setAttribute("aria-hidden", "true");
-        }
-        return this;
-    }
-
     _limpiarBotonesFila() {
         for (const btn of this.botonesFila) {
             if (btn && typeof btn.destruir === "function") {
@@ -171,12 +114,13 @@ export class ModalDetalleFactura extends Contenedor {
 
     destruir() {
         this._limpiarBotonesFila();
-        if (this.btnCerrarHeader) this.btnCerrarHeader.destruir();
-        if (this.btnCerrarFooter) this.btnCerrarFooter.destruir();
-        if (this.tablaDetalle) this.tablaDetalle.destruir();
-        if (this._instanciaBootstrap && typeof this._instanciaBootstrap.dispose === "function") {
-            this._instanciaBootstrap.dispose();
-            this._instanciaBootstrap = null;
+        if (this.estaAbierto) {
+            this.cerrar();
+        }
+        document.removeEventListener("keydown", this._manejarEscape);
+        this._eliminarBackdrop();
+        if (this.tablaDetalle && typeof this.tablaDetalle.destruir === "function") {
+            this.tablaDetalle.destruir();
         }
         return super.destruir();
     }
