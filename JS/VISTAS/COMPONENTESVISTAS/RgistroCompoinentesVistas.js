@@ -1,1 +1,1 @@
-import("TablaFacturasPendientes") from TablaFacturasPendientes.js
+import("TablaFacturasPendientes") from "./TablaFacturasPendientes.js"
