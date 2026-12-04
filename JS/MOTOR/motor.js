@@ -4,7 +4,7 @@
 // comunicación con Google Apps Script
 // ============================================
 
-import { construirModuloVista } from "../VISTAS/construirModuloVista.js";
+import { VistaInicio } from "../REGISTRO.js";
 
 const URL_API_APPS_SCRIPT =
     "https://script.google.com/macros/s/AKfycby7iaBBROOoevvatzpYaOY9ObDXVRr8E_2_-Y2amx7w3Le0w0AdzZDzEJzojZ-MLSBdyg/exec";
