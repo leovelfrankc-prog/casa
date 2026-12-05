@@ -76,53 +76,39 @@ export class VistaInicio extends Vista {
         console.log("[VistaInicio] Participación actualizada", payload);
     }
 
-    async guardarDetalleFactura(payload) {
-    try {
-        const factura = payload?.factura;
-        const detalles = payload?.detalles || [];
+async guardarDetalleFactura(payload) {
+  try {
+    const factura = payload?.factura;
+    const detalles = payload?.detalles || [];
 
-        if (!factura?.id) {
-            alert("No hay factura para guardar.");
-            return;
-        }
-
-        console.log("[VistaInicio] Enviando actualizarestadofactura", {
-            factura,
-            detalles
-        });
-
-        const resultado = await this.motor.enviarAccion(
-            "actualizarestadofactura",
-            {
-                idFactura: factura.id,
-                idUsuario: this.motor.idUsuario,
-                detalles: detalles.map(d => ({
-                    fila: d.fila,
-                    participa: Boolean(d.participa),
-                    // por si el back lo necesita:
-                    descripcion: d.descripcion,
-                    cantidad: d.cantidad,
-                    subtotal: d.subtotal
-                }))
-            }
-        );
-
-        console.log("[VistaInicio] Respuesta actualizarestadofactura", resultado);
-
-        // El back debería devolver la misma forma que "iniciar"
-        this.facturasPendientes = resultado.facturasPendientes || [];
-        this.detallesFacturas = resultado.detallesFacturas || [];
-
-        this.tablaPendientes.cargarFacturas(this.facturasPendientes);
-
-        // Cerrar modal de detalle
-        if (this.modalDetalle && typeof this.modalDetalle.cerrar === "function") {
-            this.modalDetalle.cerrar();
-        }
-
-    } catch (error) {
-        console.error("[VistaInicio] Error al guardar detalle", error);
-        alert(`No se pudo guardar: ${error.message || error}`);
+    if (!factura?.id) {
+      alert("No hay factura para guardar.");
+      return;
     }
-}
+
+    const resultado = await this.motor.enviarAccion(
+      "actualizarestadofactura",
+      {
+        idFactura: factura.id,
+        idUsuario: this.motor.idUsuario,
+        detalles: detalles.map(d => ({
+          idDetalle: d.idDetalle,          // ← clave
+          participa: Boolean(d.participa)
+        }))
+      }
+    );
+
+    this.facturasPendientes = resultado.facturasPendientes || [];
+    this.detallesFacturas = resultado.detallesFacturas || [];
+
+    this.tablaPendientes.cargarFacturas(this.facturasPendientes);
+
+    if (this.modalDetalle && typeof this.modalDetalle.cerrar === "function") {
+      this.modalDetalle.cerrar();
+    }
+  } catch (error) {
+    console.error("[VistaInicio] Error al guardar detalle", error);
+    alert(`No se pudo guardar: ${error.message || error}`);
+  }
+}}
 }
