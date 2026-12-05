@@ -6,6 +6,7 @@ import {
     Tabla
 } from "../JS/REGISTRO.js";
 
+
 export class ModalDetalleFactura extends Modal {
 
     constructor(
