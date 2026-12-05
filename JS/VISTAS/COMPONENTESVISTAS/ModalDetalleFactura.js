@@ -75,12 +75,16 @@ export class ModalDetalleFactura extends Modal {
             textoAceptar: "Aceptar",
             textoCancelar: "Cancelar",
             onAceptar: () => {
-                if (this.bus) {
-                    this.bus.emit("factura:guardarDetalle", {
-                        factura: this.facturaActual,
-                        detalles: this.detallesActuales || []
-                    });
-                }
+    if (this.bus) {
+        this.bus.emit("factura:guardarDetalle", {
+            factura: this.facturaActual,
+            detalles: this.detallesActuales || []
+        });
+    }
+
+    this.modalConfirmacion.cerrar();
+    // El cierre del modal de detalle lo hace la vista tras respuesta OK del back
+},
 
                 this.modalConfirmacion.cerrar();
                 // this.cerrar(); // descomenta si también quieres cerrar el detalle
