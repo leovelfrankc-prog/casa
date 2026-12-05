@@ -106,10 +106,13 @@ export class VistaInicio extends Vista {
                 "[VistaInicio] Solicitando datos..."
             );
 
-            const resultado =
-                await this.motor.enviarAccion(
-                    "iniciar"
-                );
+const resultado =
+    await this.motor.enviarAccion(
+        "iniciar",
+        {
+            idUsuario: this.motor.idUsuario
+        }
+    );
 
             console.log(
                 "[VistaInicio] Datos recibidos",
