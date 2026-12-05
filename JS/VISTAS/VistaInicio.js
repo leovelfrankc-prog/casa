@@ -23,16 +23,10 @@ export class VistaInicio extends Vista {
         );
 
         this.registrarEventos({
-            "factura:revisar": (factura) =>
-                this.abrirDetalleFactura(factura),
-
-            "factura:participacionCambiada": (payload) =>
-                this.alCambiarParticipacion(payload),
-
-            "factura:guardarDetalle": (payload) =>
-                this.guardarDetalleFactura(payload)
-        });
-
+  "factura:revisar": (factura) => this.abrirDetalleFactura(factura),
+  "factura:participacionCambiada": (payload) => this.alCambiarParticipacion(payload),
+  "factura:guardarDetalle": (payload) => this.guardarDetalleFactura(payload)
+});
         this.inicializar();
     }
 
