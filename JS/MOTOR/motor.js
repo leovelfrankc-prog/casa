@@ -1,10 +1,14 @@
 // ============================================
 // MOTOR
-// Administra las instancias de las vistas y la
-// comunicación con Google Apps Script
+// Administra las vistas y la comunicación
+// con Google Apps Script
 // ============================================
 
-import { VistaInicio } from "../REGISTRO.js";
+import {
+    VistaInicio,
+    VistaCompras,
+    VistaPrueba
+} from "../REGISTRO.js";
 
 const URL_API_APPS_SCRIPT =
     "https://script.google.com/macros/s/AKfycby7iaBBROOoevvatzpYaOY9ObDXVRr8E_2_-Y2amx7w3Le0w0AdzZDzEJzojZ-MLSBdyg/exec";
@@ -12,20 +16,38 @@ const URL_API_APPS_SCRIPT =
 class Motor {
 
     constructor(urlApi = URL_API_APPS_SCRIPT) {
+
         this.urlApi = urlApi;
-        this.instancias = new Map();
-        this.idUsuario="USR-0001";
-        console.log("Motor creado");
+        this.idUsuario = "USR-0001";
+
+        this.vistaActual = null;
+
+        console.log("[Motor] Creando vistas...");
+
+        this.vistas = new Map([
+            ["Inicio", new VistaInicio(this)],
+            ["Compras", new VistaCompras(this)],
+            ["Prueba", new VistaPrueba(this)]
+        ]);
+
+        console.log(
+            "[Motor] Vistas registradas:",
+            [...this.vistas.keys()]
+        );
+
+        console.log("[Motor] Motor creado");
     }
 
-    /**
-     * Envía una acción y sus datos mediante POST a Google Apps Script
-     * y devuelve el campo `resultado` de la respuesta JSON.
-     */
+    // ============================================
+    // APPS SCRIPT
+    // ============================================
+
     async enviarAccion(accion, datos = {}, token = null) {
 
         if (!accion || !String(accion).trim()) {
-            throw new Error("enviarAccion: debes indicar una 'accion'.");
+            throw new Error(
+                "enviarAccion: debes indicar una accion."
+            );
         }
 
         const cuerpo = {
@@ -33,6 +55,10 @@ class Motor {
             datos,
             ...(token ? { token } : {})
         };
+
+        console.log(
+            `[Motor] Enviando accion: ${accion}`
+        );
 
         const respuesta = await fetch(this.urlApi, {
             method: "POST",
@@ -44,114 +70,147 @@ class Motor {
         });
 
         if (!respuesta.ok) {
-            throw new Error(`Error HTTP ${respuesta.status} al comunicarse con Apps Script.`);
+
+            throw new Error(
+                `Error HTTP ${respuesta.status}`
+            );
+
         }
 
         const json = await respuesta.json();
 
         if (!json.ok) {
-            throw new Error(json.error || "Error devuelto por Google Apps Script.");
+
+            throw new Error(
+                json.error ||
+                "Error devuelto por Apps Script."
+            );
+
         }
 
         return json.resultado;
     }
 
-    /**
-     * Construye y almacena una vista
-     */
-    guardarVista(nombre) {
+    // ============================================
+    // VISTAS
+    // ============================================
 
-        if (!nombre) {
-            console.error("guardarVista: debes indicar un nombre");
-            return;
-        }
-
-        if (this.instancias.has(nombre)) {
-            console.warn(`La vista "${nombre}" ya está guardada`);
-            return this.instancias.get(nombre);
-        }
-
-        const vista = construirModuloVista(nombre);
-
-        if (!vista) {
-            console.error(`No se pudo construir la vista "${nombre}"`);
-            return;
-        }
-
-        this.instancias.set(nombre, vista);
-        console.log(`Vista "${nombre}" guardada`);
-        return vista;
-    }
-
-    /**
-     * Devuelve una vista almacenada
-     */
     obtenerVista(nombre) {
-        return this.instancias.get(nombre);
+
+        return this.vistas.get(nombre);
+
     }
 
-    /**
-     * Cambia la vista mostrada
-     */
+    obtenerVistaActual() {
+
+        return this.vistaActual;
+
+    }
+
     cambiarVista(nombre) {
 
-        const vista = this.instancias.get(nombre);
+        console.group(
+            `[Motor] cambiarVista("${nombre}")`
+        );
+
+        const vista =
+            this.vistas.get(nombre);
 
         if (!vista) {
-            console.error(`No existe la vista "${nombre}"`);
+
+            console.error(
+                `Vista inexistente: ${nombre}`
+            );
+
+            console.groupEnd();
             return;
+
         }
 
-        const app = document.getElementById("app");
+        const app =
+            document.getElementById("app");
 
         if (!app) {
-            console.error("No existe el contenedor #app");
+
+            console.error(
+                "No existe #app"
+            );
+
+            console.groupEnd();
             return;
+
         }
 
-        app.replaceChildren(vista.obtenerElemento());
-        console.log(`Vista activa: "${nombre}"`);
+        app.replaceChildren(
+            vista.obtenerElemento()
+        );
+
+        this.vistaActual =
+            nombre;
+
+        console.log(
+            `Vista activa: "${nombre}"`
+        );
+
+        console.groupEnd();
     }
 
     listarVistas() {
-        console.log("Vistas en memoria:", [...this.instancias.keys()]);
-    }
-}
 
+        console.log(
+            "Vistas registradas:",
+            [...this.vistas.keys()]
+        );
+
+    }
+
+}
 // ============================================
 // ARRANQUE
 // ============================================
 
 const motor = new Motor();
 
-// Guardar las vistas al iniciar la sesión
-["Compras", "Inicio", "Prueba"].forEach(nombre => {
-    motor.guardarVista(nombre);
-});
-
-// Crear el menú de navegación
-const menuContainer = document.getElementById("menu-container");
+const menuContainer =
+    document.getElementById(
+        "menu-container"
+    );
 
 if (menuContainer) {
-    const vistas = ["Compras", "Inicio", "Prueba"];
 
-    vistas.forEach(nombre => {
-        const boton = document.createElement("button");
-        boton.className = "btn btn-outline-light btn-sm";
-        boton.textContent = nombre;
-        boton.type = "button";
+    [...motor.vistas.keys()]
+        .forEach(nombre => {
 
-        boton.addEventListener("click", () => {
-            motor.cambiarVista(nombre);
+            const boton =
+                document.createElement("button");
+
+            boton.className =
+                "btn btn-outline-light btn-sm";
+
+            boton.textContent =
+                nombre;
+
+            boton.type = "button";
+
+            boton.addEventListener(
+                "click",
+                () => motor.cambiarVista(nombre)
+            );
+
+            menuContainer.appendChild(
+                boton
+            );
+
         });
 
-        menuContainer.appendChild(boton);
-    });
 } else {
-    console.error("No se encontró #menu-container");
+
+    console.error(
+        "No se encontró #menu-container"
+    );
+
 }
 
-// Vista inicial
 motor.cambiarVista("Inicio");
 
 window.motor = motor;
