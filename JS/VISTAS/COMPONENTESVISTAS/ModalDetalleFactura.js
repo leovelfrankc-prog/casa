@@ -4,7 +4,7 @@ import {
     Componente,
     Boton,
     Tabla
-} from "../../JS/REGISTRO.js";
+} from "../../REGISTRO.js";
 
 
 export class ModalDetalleFactura extends Modal {
