@@ -15,11 +15,11 @@ export class VistaInicio extends Vista {
         this.detallesFacturas = [];
 
         this.tablaPendientes = this.registrarComponente(
-            new TablaFacturasPendientes()
+            new TablaFacturasPendientes({},this.bus)
         );
 
         this.modalDetalle = this.registrarComponente(
-            new ModalDetalleFactura()
+            new ModalDetalleFactura({},this.bus)
         );
 
         this.registrarEventos({
