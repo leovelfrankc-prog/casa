@@ -75,19 +75,16 @@ export class ModalDetalleFactura extends Modal {
             textoAceptar: "Aceptar",
             textoCancelar: "Cancelar",
             onAceptar: () => {
-    if (this.bus) {
-        this.bus.emit("factura:guardarDetalle", {
-            factura: this.facturaActual,
-            detalles: this.detallesActuales || []
-        });
-    }
-
-    this.modalConfirmacion.cerrar();
-    // El cierre del modal de detalle lo hace la vista tras respuesta OK del back
-},
+                if (this.bus) {
+                    this.bus.emit("factura:guardarDetalle", {
+                        factura: this.facturaActual,
+                        detalles: this.detallesActuales || []
+                    });
+                }
 
                 this.modalConfirmacion.cerrar();
-                // this.cerrar(); // descomenta si también quieres cerrar el detalle
+                // El cierre del modal de detalle lo hace la vista
+                // después de la respuesta OK del backend
             },
             onCancelar: () => {
                 this.modalConfirmacion.cerrar();
@@ -97,7 +94,6 @@ export class ModalDetalleFactura extends Modal {
     }
 
     _construirBotonesPie() {
-        // Preferente: API del Modal base
         if (typeof this.agregarBotonesAceptarCancelar === "function") {
             this.agregarBotonesAceptarCancelar({
                 textoAceptar: "Guardar",
@@ -245,11 +241,17 @@ export class ModalDetalleFactura extends Modal {
             this.cerrar();
         }
 
-        if (this.modalConfirmacion && typeof this.modalConfirmacion.destruir === "function") {
+        if (
+            this.modalConfirmacion &&
+            typeof this.modalConfirmacion.destruir === "function"
+        ) {
             this.modalConfirmacion.destruir();
         }
 
-        if (this.tablaDetalle && typeof this.tablaDetalle.destruir === "function") {
+        if (
+            this.tablaDetalle &&
+            typeof this.tablaDetalle.destruir === "function"
+        ) {
             this.tablaDetalle.destruir();
         }
 
