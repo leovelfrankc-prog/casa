@@ -15,19 +15,22 @@ export class VistaInicio extends Vista {
         this.detallesFacturas = [];
 
         this.tablaPendientes = this.registrarComponente(
-            new TablaFacturasPendientes({},this.bus)
+            new TablaFacturasPendientes({}, this.bus)
         );
 
         this.modalDetalle = this.registrarComponente(
-            new ModalDetalleFactura({},this.bus)
+            new ModalDetalleFactura({}, this.bus)
         );
 
         this.registrarEventos({
-            "factura:revisar": factura =>
+            "factura:revisar": (factura) =>
                 this.abrirDetalleFactura(factura),
 
-            "factura:participacionCambiada": payload =>
-                this.alCambiarParticipacion(payload)
+            "factura:participacionCambiada": (payload) =>
+                this.alCambiarParticipacion(payload),
+
+            "factura:guardarDetalle": (payload) =>
+                this.guardarDetalleFactura(payload)
         });
 
         this.inicializar();
@@ -37,8 +40,6 @@ export class VistaInicio extends Vista {
         this.aplicarConfiguracion({
             className: "container py-3"
         });
-
-        this.agregar(this.tablaPendientes);
 
         console.log("[VistaInicio] Inicializada");
     }
@@ -52,12 +53,9 @@ export class VistaInicio extends Vista {
         try {
             console.log("[VistaInicio] Solicitando datos...");
 
-            const resultado = await this.motor.enviarAccion(
-                "iniciar",
-                {
-                    idUsuario: this.motor.idUsuario
-                }
-            );
+            const resultado = await this.motor.enviarAccion("iniciar", {
+                idUsuario: this.motor.idUsuario
+            });
 
             console.log("[VistaInicio] Datos recibidos", resultado);
 
@@ -65,7 +63,6 @@ export class VistaInicio extends Vista {
             this.detallesFacturas = resultado.detallesFacturas || [];
 
             this.tablaPendientes.cargarFacturas(this.facturasPendientes);
-
         } catch (error) {
             console.error("[VistaInicio] Error cargando datos", error);
         }
@@ -73,7 +70,7 @@ export class VistaInicio extends Vista {
 
     abrirDetalleFactura(factura) {
         const detalles = this.detallesFacturas.filter(
-            item => item.idFactura === factura.id
+            (item) => item.idFactura === factura.id
         );
 
         this.modalDetalle
@@ -83,5 +80,16 @@ export class VistaInicio extends Vista {
 
     alCambiarParticipacion(payload) {
         console.log("[VistaInicio] Participación actualizada", payload);
+    }
+
+    async guardarDetalleFactura(payload) {
+        console.log("[VistaInicio] Guardar detalle", payload);
+
+        // Prueba temporal
+        alert("Vista recibió factura:guardarDetalle — funciona");
+
+        // Más adelante:
+        // await this.motor.enviarAccion("marcarUsuarioRevisado", { ... });
+        // await this.cargarDatos();
     }
 }
