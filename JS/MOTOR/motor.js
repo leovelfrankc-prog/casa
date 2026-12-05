@@ -13,7 +13,7 @@ import {
 const URL_API_APPS_SCRIPT =
     "https://script.google.com/macros/s/AKfycby7iaBBROOoevvatzpYaOY9ObDXVRr8E_2_-Y2amx7w3Le0w0AdzZDzEJzojZ-MLSBdyg/exec";
 
-class Motor {
+export class Motor {
 
     constructor(urlApi = URL_API_APPS_SCRIPT) {
 
@@ -22,7 +22,11 @@ class Motor {
 
         this.vistaActual = null;
 
-        console.log("[Motor] Creando vistas...");
+        console.log("[Motor] Iniciando...");
+
+        // ====================================
+        // Instancias únicas de vistas
+        // ====================================
 
         this.vistas = new Map([
             ["Inicio", new VistaInicio(this)],
@@ -35,19 +39,40 @@ class Motor {
             [...this.vistas.keys()]
         );
 
-        console.log("[Motor] Motor creado");
+        // ====================================
+        // Construir navegación
+        // ====================================
+
+        this.crearMenu();
+
+        // ====================================
+        // Vista inicial
+        // ====================================
+
+        this.cambiarVista("Inicio");
+
+        console.log("[Motor] Motor listo");
     }
 
     // ============================================
     // APPS SCRIPT
     // ============================================
 
-    async enviarAccion(accion, datos = {}, token = null) {
+    async enviarAccion(
+        accion,
+        datos = {},
+        token = null
+    ) {
 
-        if (!accion || !String(accion).trim()) {
+        if (
+            !accion ||
+            !String(accion).trim()
+        ) {
+
             throw new Error(
-                "enviarAccion: debes indicar una accion."
+                "Debes indicar una acción."
             );
+
         }
 
         const cuerpo = {
@@ -57,17 +82,24 @@ class Motor {
         };
 
         console.log(
-            `[Motor] Enviando accion: ${accion}`
+            `[Motor] Acción → ${accion}`
         );
 
-        const respuesta = await fetch(this.urlApi, {
-            method: "POST",
-            redirect: "follow",
-            headers: {
-                "Content-Type": "text/plain;charset=utf-8"
-            },
-            body: JSON.stringify(cuerpo)
-        });
+        const respuesta = await fetch(
+            this.urlApi,
+            {
+                method: "POST",
+
+                redirect: "follow",
+
+                headers: {
+                    "Content-Type":
+                        "text/plain;charset=utf-8"
+                },
+
+                body: JSON.stringify(cuerpo)
+            }
+        );
 
         if (!respuesta.ok) {
 
@@ -77,7 +109,8 @@ class Motor {
 
         }
 
-        const json = await respuesta.json();
+        const json =
+            await respuesta.json();
 
         if (!json.ok) {
 
@@ -107,7 +140,7 @@ class Motor {
 
     }
 
-    cambiarVista(nombre) {
+    async cambiarVista(nombre) {
 
         console.group(
             `[Motor] cambiarVista("${nombre}")`
@@ -119,12 +152,12 @@ class Motor {
         if (!vista) {
 
             console.error(
-                `Vista inexistente: ${nombre}`
+                `La vista "${nombre}" no existe`
             );
 
             console.groupEnd();
-            return;
 
+            return;
         }
 
         const app =
@@ -137,20 +170,36 @@ class Motor {
             );
 
             console.groupEnd();
-            return;
 
+            return;
         }
 
         app.replaceChildren(
             vista.obtenerElemento()
         );
 
-        this.vistaActual =
-            nombre;
+        this.vistaActual = nombre;
 
         console.log(
-            `Vista activa: "${nombre}"`
+            `[Motor] Vista activa: ${nombre}`
         );
+
+        // ============================
+        // Activación opcional
+        // ============================
+
+        if (
+            typeof vista.activar ===
+            "function"
+        ) {
+
+            console.log(
+                `[Motor] Activando ${nombre}`
+            );
+
+            await vista.activar();
+
+        }
 
         console.groupEnd();
     }
@@ -158,59 +207,67 @@ class Motor {
     listarVistas() {
 
         console.log(
-            "Vistas registradas:",
             [...this.vistas.keys()]
         );
 
     }
 
-}
-// ============================================
-// ARRANQUE
-// ============================================
+    // ============================================
+    // MENÚ
+    // ============================================
 
-const motor = new Motor();
+    crearMenu() {
 
-const menuContainer =
-    document.getElementById(
-        "menu-container"
-    );
-
-if (menuContainer) {
-
-    [...motor.vistas.keys()]
-        .forEach(nombre => {
-
-            const boton =
-                document.createElement("button");
-
-            boton.className =
-                "btn btn-outline-light btn-sm";
-
-            boton.textContent =
-                nombre;
-
-            boton.type = "button";
-
-            boton.addEventListener(
-                "click",
-                () => motor.cambiarVista(nombre)
+        const menuContainer =
+            document.getElementById(
+                "menu-container"
             );
 
-            menuContainer.appendChild(
-                boton
+        if (!menuContainer) {
+
+            console.error(
+                "No se encontró #menu-container"
             );
 
-        });
+            return;
+        }
 
-} else {
+        menuContainer.replaceChildren();
 
-    console.error(
-        "No se encontró #menu-container"
-    );
+        this.vistas.forEach(
+            (
+                vista,
+                nombre
+            ) => {
+
+                const boton =
+                    document.createElement(
+                        "button"
+                    );
+
+                boton.type =
+                    "button";
+
+                boton.textContent =
+                    nombre;
+
+                boton.className =
+                    "btn btn-outline-light btn-sm";
+
+                boton.addEventListener(
+                    "click",
+                    () =>
+                        this.cambiarVista(
+                            nombre
+                        )
+                );
+
+                menuContainer.appendChild(
+                    boton
+                );
+            }
+        );
+    }
+    window.session = new Motor();
 
 }
-
-motor.cambiarVista("Inicio");
-
-window.motor = motor;
