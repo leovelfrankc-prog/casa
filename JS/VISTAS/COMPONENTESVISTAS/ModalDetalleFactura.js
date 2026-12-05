@@ -75,14 +75,14 @@ export class ModalDetalleFactura extends Modal {
             textoAceptar: "Aceptar",
             textoCancelar: "Cancelar",
             onAceptar: () => {
-  if (this.bus) {
-    this.bus.emit("factura:guardarDetalle", {
-      factura: this.facturaActual,
-      detalles: this.detallesActuales || []
-    });
-  }
-  this.modalConfirmacion.cerrar();
-},
+                if (this.bus) {
+                    this.bus.emit("factura:guardarDetalle", {
+                        factura: this.facturaActual,
+                        detalles: this.detallesActuales || []
+                    });
+                }
+                this.modalConfirmacion.cerrar();
+            },
             onCancelar: () => {
                 this.modalConfirmacion.cerrar();
             },
@@ -187,7 +187,10 @@ export class ModalDetalleFactura extends Modal {
                         }
 
                         if (this.bus) {
-                            this.bus.emit("factura:participacionCambiada", payload);
+                            this.bus.emit(
+                                "factura:participacionCambiada",
+                                payload
+                            );
                         }
                     }
                 }
