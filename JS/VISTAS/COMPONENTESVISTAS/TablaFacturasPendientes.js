@@ -1,7 +1,7 @@
 import {
     Tabla,
     Boton
-} from "../REGISTRO.js";
+} from "../JS/REGISTRO.js";
 
 export class TablaFacturasPendientes extends Tabla {
 
