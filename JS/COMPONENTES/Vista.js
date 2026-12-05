@@ -8,6 +8,31 @@ export class Vista {
     this.componentes = [];
   }
 
+  aplicarConfiguracion(config = {}) {
+    if (config.className) {
+      this.elemento.className = config.className;
+    }
+    if (config.id) {
+      this.elemento.id = config.id;
+    }
+    return this;
+  }
+
+  agregar(componente) {
+    if (!componente) return this;
+
+    if (componente.obtenerElemento) {
+      const el = componente.obtenerElemento();
+      if (el && !this.elemento.contains(el)) {
+        this.elemento.appendChild(el);
+      }
+    } else if (componente instanceof HTMLElement) {
+      this.elemento.appendChild(componente);
+    }
+
+    return this;
+  }
+
   registrarComponente(componente) {
     if (componente) {
       this.componentes.push(componente);
@@ -53,7 +78,6 @@ export class Vista {
       }
     }
     this.componentes = [];
-
     this.limpiarEventos();
     this.elemento.innerHTML = "";
     this.elemento.remove();
