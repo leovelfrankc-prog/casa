@@ -17,6 +17,8 @@ export class ModalDetalleFactura extends Modal {
 
         this.bus = bus;
         this.facturaActual = null;
+        this.detallesActuales = [];
+
         this.onCambiarParticipacion =
             typeof config.onCambiarParticipacion === "function"
                 ? config.onCambiarParticipacion
@@ -51,6 +53,7 @@ export class ModalDetalleFactura extends Modal {
 
         envoltorio.agregar(this.resumenEl);
         envoltorio.agregar(this.tablaDetalle);
+
         this.establecerCuerpo(envoltorio);
     }
 
@@ -68,29 +71,29 @@ export class ModalDetalleFactura extends Modal {
 
         this.modalConfirmacion.establecerCuerpo(texto);
 
-        // Ajusta el nombre del método si en tu Modal se llama distinto
         this.modalConfirmacion.agregarBotonesAceptarCancelar({
             textoAceptar: "Aceptar",
             textoCancelar: "Cancelar",
             onAceptar: () => {
-                // Por ahora solo prueba
-                alert("Funciona: se confirmaron los cambios");
-
-                // Más adelante aquí llamarás al motor / API
-                // this.bus?.emit("factura:guardarParticipacion", {
-                //   factura: this.facturaActual
-                // });
+                if (this.bus) {
+                    this.bus.emit("factura:guardarDetalle", {
+                        factura: this.facturaActual,
+                        detalles: this.detallesActuales || []
+                    });
+                }
 
                 this.modalConfirmacion.cerrar();
-                // this.cerrar(); // si también quieres cerrar el detalle
+                // this.cerrar(); // descomenta si también quieres cerrar el detalle
+            },
+            onCancelar: () => {
+                this.modalConfirmacion.cerrar();
             },
             cerrarAlAceptar: false
         });
     }
 
     _construirBotonesPie() {
-        // Si tu Modal ya tiene pie, usa el método que tengas.
-        // Opción A: con agregarBotonesAceptarCancelar del propio modal de detalle
+        // Preferente: API del Modal base
         if (typeof this.agregarBotonesAceptarCancelar === "function") {
             this.agregarBotonesAceptarCancelar({
                 textoAceptar: "Guardar",
@@ -102,7 +105,7 @@ export class ModalDetalleFactura extends Modal {
             return;
         }
 
-        // Opción B: botón manual en el cuerpo
+        // Fallback: botones manuales
         const zonaBotones = new Contenedor("div", {
             className: "d-flex justify-content-end gap-2 mt-3"
         });
@@ -121,9 +124,10 @@ export class ModalDetalleFactura extends Modal {
 
         zonaBotones.agregar(btnCerrar).agregar(btnGuardar);
 
-        // Añadir al cuerpo actual
-        const cuerpo = this.elemento?.querySelector(".modal-body") || this.elemento;
-        if (cuerpo && zonaBotones.obtenerElemento) {
+        const cuerpo =
+            this.elemento?.querySelector?.(".modal-body") || this.elemento;
+
+        if (cuerpo && typeof zonaBotones.obtenerElemento === "function") {
             cuerpo.appendChild(zonaBotones.obtenerElemento());
         }
     }
@@ -136,5 +140,115 @@ export class ModalDetalleFactura extends Modal {
         this.modalConfirmacion.abrir();
     }
 
-    // ... deja el resto de métodos igual (cargarDetalle, mostrarModal, limpiar, etc.)
+    cargarDetalle(factura, detalles = []) {
+        this.facturaActual = factura;
+        this.detallesActuales = detalles;
+
+        this._limpiarBotonesFila();
+
+        if (factura) {
+            this.establecerTitulo(
+                `Factura #${factura.id ?? ""} - ${factura.concepto ?? ""}`
+            );
+
+            this.resumenEl.elemento.textContent =
+                `Fecha: ${factura.fecha ?? "-"} | Total: ${factura.total ?? "-"}`;
+        } else {
+            this.establecerTitulo("Detalle de factura");
+            this.resumenEl.elemento.textContent = "";
+        }
+
+        const filas = detalles.map((item) => {
+            const participa = Boolean(item.participa);
+
+            const btnParticipacion = new Boton({
+                texto: participa ? "Participa (Sí)" : "No participa",
+                className: participa
+                    ? "btn btn-sm btn-success"
+                    : "btn btn-sm btn-outline-secondary",
+                eventos: {
+                    click: () => {
+                        const nuevoEstado = !Boolean(item.participa);
+                        item.participa = nuevoEstado;
+
+                        btnParticipacion.establecerTexto(
+                            nuevoEstado ? "Participa (Sí)" : "No participa"
+                        );
+
+                        btnParticipacion.elemento.className = nuevoEstado
+                            ? "btn btn-sm btn-success"
+                            : "btn btn-sm btn-outline-secondary";
+
+                        const payload = {
+                            factura: this.facturaActual,
+                            detalle: item,
+                            participa: nuevoEstado
+                        };
+
+                        if (this.onCambiarParticipacion) {
+                            this.onCambiarParticipacion(payload);
+                        }
+
+                        if (this.bus) {
+                            this.bus.emit("factura:participacionCambiada", payload);
+                        }
+                    }
+                }
+            });
+
+            this.botonesFila.push(btnParticipacion);
+
+            return [
+                item.descripcion ?? item.concepto ?? "",
+                item.cantidad ?? 1,
+                item.subtotal ?? item.monto ?? 0,
+                btnParticipacion
+            ];
+        });
+
+        this.tablaDetalle.limpiarCuerpo().agregarFilas(filas);
+
+        return this;
+    }
+
+    mostrarModal() {
+        this.abrir();
+        return this;
+    }
+
+    limpiar() {
+        this.facturaActual = null;
+        this.detallesActuales = [];
+        this.resumenEl.elemento.textContent = "";
+        this._limpiarBotonesFila();
+        this.tablaDetalle.limpiarCuerpo();
+        return this;
+    }
+
+    _limpiarBotonesFila() {
+        for (const btn of this.botonesFila) {
+            if (btn && typeof btn.destruir === "function") {
+                btn.destruir();
+            }
+        }
+        this.botonesFila = [];
+    }
+
+    destruir() {
+        this._limpiarBotonesFila();
+
+        if (this.estaAbierto) {
+            this.cerrar();
+        }
+
+        if (this.modalConfirmacion && typeof this.modalConfirmacion.destruir === "function") {
+            this.modalConfirmacion.destruir();
+        }
+
+        if (this.tablaDetalle && typeof this.tablaDetalle.destruir === "function") {
+            this.tablaDetalle.destruir();
+        }
+
+        return super.destruir();
+    }
 }
