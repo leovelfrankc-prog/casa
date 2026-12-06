@@ -5,8 +5,8 @@
 // ============================================
 
 import {
-    VistaInicio
-    
+    VistaInicio,
+    VistaCompras
 } from "../REGISTRO.js";
 
 const URL_API_APPS_SCRIPT =
@@ -28,8 +28,8 @@ export class Motor {
         // ====================================
 
         this.vistas = new Map([
-            ["Inicio", new VistaInicio(this)]
-            
+            ["Inicio", new VistaInicio(this)],
+            ["Compras", new VistaCompras(this)]
         ]);
 
         console.log(
