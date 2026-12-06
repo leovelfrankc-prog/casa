@@ -288,16 +288,10 @@ export class VistaCompras extends Vista {
         imagenBase64: this.imagenBase64
     };
 
-    // Botones del pie del modal
-    const btnAceptar =
-        this.modalValidacion?.elemento?.querySelector?.(".btn-primary") ||
-        this.modalValidacion?.elemento?.querySelector?.("button.btn-primary");
-
-    const btnCancelar =
-        this.modalValidacion?.elemento?.querySelector?.(".btn-secondary") ||
-        this.modalValidacion?.elemento?.querySelector?.("button.btn-outline-secondary");
-
-    const textoOriginalAceptar = btnAceptar?.textContent || "💾 Guardar";
+    // Referencias reales del Modal
+    const btnAceptar = this.modalValidacion?.botonAceptar?.elemento || null;
+    const btnCancelar = this.modalValidacion?.botonCancelar?.elemento || null;
+    const textoOriginal = btnAceptar?.textContent || "💾 Guardar";
 
     if (btnAceptar) {
         btnAceptar.disabled = true;
@@ -339,17 +333,15 @@ export class VistaCompras extends Vista {
         console.error("[VistaCompras] Error al guardar gastos:", error);
         alert(`No se pudieron guardar los gastos:\n${error.message || error}`);
     } finally {
-        // Reactivar siempre, haya éxito o error
         if (btnAceptar) {
             btnAceptar.disabled = false;
-            btnAceptar.textContent = textoOriginalAceptar;
+            btnAceptar.textContent = textoOriginal;
         }
         if (btnCancelar) {
             btnCancelar.disabled = false;
         }
     }
 }
-
     destruir() {
         if (this.inputArchivo && typeof this.inputArchivo.destruir === "function") {
             this.inputArchivo.destruir();
