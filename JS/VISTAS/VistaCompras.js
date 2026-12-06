@@ -3,26 +3,35 @@ import {
     Contenedor,
     Componente,
     Boton,
-    Tabla,
-    Modal,
     InputArchivo,
-    InputFecha
+    InputFecha,
+    ModalValidacionCompra
 } from "../REGISTRO.js";
 
 export class VistaCompras extends Vista {
 
-    constructor() {
+    constructor(motor) {
         super();
+
+        this.motor = motor;
 
         this.inputArchivo = null;
         this.inputFecha = null;
         this.btnAnalizar = null;
-        this.tablaResultados = null;
-        this.modal = null;
 
         this.datosTicket = [];
         this.metadatosFactura = {};
         this.imagenBase64 = "";
+
+        this.modalValidacion = this.registrarComponente(
+            new ModalValidacionCompra({}, this.bus)
+        );
+
+        this.registrarEventos({
+            "compra:guardar": (payload) => this.guardarGastos(payload),
+            "compra:editarItem": (payload) => this.editarFila(payload.index),
+            "compra:eliminarItem": (payload) => this.eliminarFila(payload.index)
+        });
 
         this.inicializar();
     }
@@ -32,7 +41,6 @@ export class VistaCompras extends Vista {
             className: "container py-4"
         });
 
-        // ===== TARJETA PRINCIPAL =====
         const card = new Contenedor("div", {
             className: "card shadow-sm p-4 bg-white rounded"
         });
@@ -41,48 +49,37 @@ export class VistaCompras extends Vista {
         titulo.elemento.className = "mb-4 text-primary fw-bold";
         titulo.elemento.textContent = "🛒 Registrar Nueva Compra";
 
-        // ===== FECHA =====
-        const colFecha = new Contenedor("div", {
-            className: "mb-3"
-        });
-
+        // Fecha
+        const colFecha = new Contenedor("div", { className: "mb-3" });
         const labelFecha = new Componente("label");
         labelFecha.elemento.className = "form-label fw-bold";
         labelFecha.elemento.textContent = "Fecha";
 
-        const fechaInstancia = new InputFecha({
+        this.inputFecha = new InputFecha({
             className: "form-control",
             obligatorio: true
         });
-        fechaInstancia.establecerValor(new Date().toISOString().split("T")[0]);
-        this.inputFecha = fechaInstancia;
+        this.inputFecha.establecerValor(new Date().toISOString().split("T")[0]);
+        colFecha.agregar(labelFecha).agregar(this.inputFecha);
 
-        colFecha.agregar(labelFecha).agregar(fechaInstancia);
-
-        // ===== GALERÍA / CÁMARA =====
-        const colArchivo = new Contenedor("div", {
-            className: "mb-4"
-        });
-
+        // Archivo
+        const colArchivo = new Contenedor("div", { className: "mb-4" });
         const labelArchivo = new Componente("label");
         labelArchivo.elemento.className = "form-label fw-bold";
         labelArchivo.elemento.textContent = "Comprobante / Ticket";
 
-        const archivoInstancia = new InputArchivo({
+        this.inputArchivo = new InputArchivo({
             obligatorio: true,
             autoIniciar: false,
             facingMode: "environment"
         });
-        this.inputArchivo = archivoInstancia;
+        colArchivo.agregar(labelArchivo).agregar(this.inputArchivo);
 
-        colArchivo.agregar(labelArchivo).agregar(archivoInstancia);
-
-        // ===== BOTÓN =====
+        // Botón analizar
         this.btnAnalizar = new Boton({
             texto: "🤖 Analizar Ticket",
             className: "btn btn-dark w-100 py-2 fw-bold"
         });
-
         this.btnAnalizar.elemento.addEventListener("click", () => {
             this.analizarTicket();
         });
@@ -94,8 +91,6 @@ export class VistaCompras extends Vista {
             .agregar(this.btnAnalizar);
 
         this.agregar(card);
-
-        this.crearModalConTabla();
     }
 
     obtenerFechaCompra() {
@@ -103,8 +98,7 @@ export class VistaCompras extends Vista {
             const val = this.inputFecha.obtenerValor();
             if (val) return val;
         }
-        const inputDateEl = this.elemento?.querySelector?.('input[type="date"]');
-        return inputDateEl?.value || new Date().toISOString().split("T")[0];
+        return new Date().toISOString().split("T")[0];
     }
 
     async obtenerImagenBase64() {
@@ -113,17 +107,10 @@ export class VistaCompras extends Vista {
             if (b64) return b64;
         }
 
-        const inputFileEl =
-            this.inputArchivo?.inputFallback ||
-            this.elemento?.querySelector?.('input[type="file"]') ||
-            null;
-
         const archivo =
-            (this.inputArchivo && typeof this.inputArchivo.obtenerArchivo === "function"
+            typeof this.inputArchivo?.obtenerArchivo === "function"
                 ? this.inputArchivo.obtenerArchivo()
-                : null) ||
-            inputFileEl?.files?.[0] ||
-            null;
+                : null;
 
         if (!archivo) return "";
 
@@ -141,49 +128,7 @@ export class VistaCompras extends Vista {
             const nombre = this.inputArchivo.obtenerNombre();
             if (nombre) return nombre;
         }
-        const inputFileEl =
-            this.inputArchivo?.inputFallback ||
-            this.elemento?.querySelector?.('input[type="file"]') ||
-            null;
-
-        return inputFileEl?.files?.[0]?.name || "ticket.jpg";
-    }
-
-    crearModalConTabla() {
-        try {
-            this.tablaResultados = new Tabla({
-                bordered: true,
-                small: true,
-                hover: true
-            });
-
-            this.tablaResultados.establecerEncabezados([
-                "Producto",
-                "Cantidad",
-                "Precio",
-                "Importe",
-                "Acciones"
-            ]);
-
-            this.modal = new Modal({
-                titulo: "✨ Validación de Gastos Extraídos"
-            });
-
-            this.modal.establecerTamaño("lg");
-            this.modal.establecerCuerpo(this.tablaResultados);
-
-            this.modal.agregarBotonesAceptarCancelar({
-                textoAceptar: "💾 Guardar",
-                textoCancelar: "Cancelar",
-                onAceptar: () => {
-                    this.guardarGastos();
-                },
-                cerrarAlAceptar: false
-            });
-
-        } catch (error) {
-            console.error("Error al crear Modal/Tabla:", error);
-        }
+        return "ticket.jpg";
     }
 
     normalizarItemsFactura(respuesta) {
@@ -249,16 +194,13 @@ export class VistaCompras extends Vista {
 
         this.imagenBase64 = imagenBase64;
 
-        if (!window.motor || typeof window.motor.enviarAccion !== "function") {
-            alert("No se encontró window.motor.enviarAccion para consultar al backend.");
+        if (!this.motor || typeof this.motor.enviarAccion !== "function") {
+            alert("No se encontró motor.enviarAccion.");
             return;
         }
 
-        if (!this.tablaResultados) {
-            this.crearModalConTabla();
-        }
-
-        const textoOriginalBtn = this.btnAnalizar?.elemento?.textContent || "🤖 Analizar Ticket";
+        const textoOriginal =
+            this.btnAnalizar?.elemento?.textContent || "🤖 Analizar Ticket";
 
         if (this.btnAnalizar?.elemento) {
             this.btnAnalizar.elemento.disabled = true;
@@ -266,7 +208,7 @@ export class VistaCompras extends Vista {
         }
 
         try {
-            const respuestaIA = await window.motor.enviarAccion("analizarTicket", {
+            const respuestaIA = await this.motor.enviarAccion("analizarTicket", {
                 fecha: fechaCompra,
                 nombreArchivo,
                 imagenBase64
@@ -279,57 +221,18 @@ export class VistaCompras extends Vista {
                 return;
             }
 
-            this.poblarTabla();
-            this.modal?.abrir();
+            this.modalValidacion
+                .cargarItems(this.datosTicket)
+                .mostrarModal();
         } catch (error) {
-            console.error("Error al consultar IA para analizar ticket:", error);
+            console.error("[VistaCompras] Error al analizar ticket:", error);
             alert(`Error al analizar el ticket: ${error.message || error}`);
         } finally {
             if (this.btnAnalizar?.elemento) {
                 this.btnAnalizar.elemento.disabled = false;
-                this.btnAnalizar.elemento.textContent = textoOriginalBtn;
+                this.btnAnalizar.elemento.textContent = textoOriginal;
             }
         }
-    }
-
-    poblarTabla() {
-        if (!this.tablaResultados) return;
-
-        this.tablaResultados.limpiarCuerpo();
-
-        this.datosTicket.forEach((item, index) => {
-            const btnEditar = new Boton({
-                texto: "✏️",
-                className: "btn btn-outline-primary btn-sm me-1"
-            });
-
-            const btnEliminar = new Boton({
-                texto: "🗑️",
-                className: "btn btn-outline-danger btn-sm"
-            });
-
-            btnEditar.elemento.addEventListener("click", () => {
-                this.editarFila(index);
-            });
-
-            btnEliminar.elemento.addEventListener("click", () => {
-                this.datosTicket.splice(index, 1);
-                this.poblarTabla();
-            });
-
-            const acciones = new Contenedor("div", {
-                className: "d-flex gap-1"
-            });
-            acciones.agregar(btnEditar).agregar(btnEliminar);
-
-            this.tablaResultados.agregarFila([
-                item.producto,
-                item.cantidad,
-                item.precio.toFixed(2),
-                item.importe.toFixed(2),
-                acciones
-            ]);
-        });
     }
 
     editarFila(index) {
@@ -353,11 +256,18 @@ export class VistaCompras extends Vista {
         item.precio = Number.isFinite(precioNum) ? precioNum : item.precio;
         item.importe = Math.round(item.cantidad * item.precio * 100) / 100;
 
-        this.poblarTabla();
+        this.modalValidacion.cargarItems(this.datosTicket);
     }
 
-    async guardarGastos() {
-        if (!this.datosTicket.length) {
+    eliminarFila(index) {
+        this.datosTicket.splice(index, 1);
+        this.modalValidacion.cargarItems(this.datosTicket);
+    }
+
+    async guardarGastos(payload) {
+        const items = payload?.items || this.datosTicket || [];
+
+        if (!items.length) {
             alert("No hay gastos para guardar.");
             return;
         }
@@ -365,47 +275,34 @@ export class VistaCompras extends Vista {
         const fechaCompra = this.obtenerFechaCompra();
         const totalCalculado =
             Math.round(
-                this.datosTicket.reduce((acc, item) => acc + (Number(item.importe) || 0), 0) * 100
+                items.reduce((acc, item) => acc + (Number(item.importe) || 0), 0) * 100
             ) / 100;
 
         const cargaGuardado = {
             fecha: fechaCompra,
             importeTotal: totalCalculado,
-            responsable: window.motor?.idUsuario || "USR-0001",
+            responsable: this.motor?.idUsuario || "USR-0001",
             metadatos: this.metadatosFactura || {},
-            items: this.datosTicket,
+            items,
             nombreArchivo: this.obtenerNombreArchivo(),
             imagenBase64: this.imagenBase64
         };
 
-        const btnAceptar = this.modal?.elemento?.querySelector?.(".btn-primary") ||
-                           this.modal?.elemento?.querySelector?.("button.btn-primary");
-
-        const btnCancelar = this.modal?.elemento?.querySelector?.(".btn-secondary") ||
-                            this.modal?.elemento?.querySelector?.("button.btn-outline-secondary");
-
-        if (btnAceptar) {
-            btnAceptar.disabled = true;
-            btnAceptar.textContent = "⏳ Guardando...";
-        }
-        if (btnCancelar) {
-            btnCancelar.disabled = true;
-        }
-
         try {
-            if (!window.motor || typeof window.motor.enviarAccion !== "function") {
-                throw new Error("No se encontró window.motor.enviarAccion");
+            if (!this.motor || typeof this.motor.enviarAccion !== "function") {
+                throw new Error("No se encontró motor.enviarAccion");
             }
 
-            const resultado = await window.motor.enviarAccion(
+            const resultado = await this.motor.enviarAccion(
                 "guardarCompraValidada",
                 cargaGuardado
             );
 
-            console.log("Factura guardada:", resultado);
-            alert(`Factura guardada correctamente\nID: ${resultado?.idFactura || "—"}`);
+            console.log("[VistaCompras] Factura guardada:", resultado);
+            alert(
+                `Factura guardada correctamente\nID: ${resultado?.idFactura || "—"}`
+            );
 
-            // ===== LIMPIEZA COMPLETA =====
             this.datosTicket = [];
             this.metadatosFactura = {};
             this.imagenBase64 = "";
@@ -414,20 +311,14 @@ export class VistaCompras extends Vista {
                 this.inputArchivo.limpiar();
             }
 
-            this.modal?.cerrar();
-            window.motor.cambiarVista("Inicio");
+            this.modalValidacion.cerrar();
 
+            if (typeof this.motor.cambiarVista === "function") {
+                this.motor.cambiarVista("Inicio");
+            }
         } catch (error) {
-            console.error("Error al guardar gastos:", error);
+            console.error("[VistaCompras] Error al guardar gastos:", error);
             alert(`No se pudieron guardar los gastos:\n${error.message || error}`);
-        } finally {
-            if (btnAceptar) {
-                btnAceptar.disabled = false;
-                btnAceptar.textContent = "💾 Guardar";
-            }
-            if (btnCancelar) {
-                btnCancelar.disabled = false;
-            }
         }
     }
 
