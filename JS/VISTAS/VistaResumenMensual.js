@@ -42,30 +42,65 @@ export class VistaResumenMensual extends Vista {
         await this.cargarDatos();
     }
 
+    _normalizarImporte(valor) {
+        if (valor == null || valor === "") return null;
+        if (typeof valor === "number" && Number.isFinite(valor)) return valor;
+        const n = Number(String(valor).replace(/[^0-9.,-]/g, "").replace(",", "."));
+        return Number.isFinite(n) ? n : null;
+    }
+
+    _claveFactura(id) {
+        return String(id ?? "").trim();
+    }
+
+    /**
+     * Unifica claves de detallesPorFactura a string trim.
+     */
+    _normalizarDetalles(mapa = {}) {
+        const out = {};
+        Object.keys(mapa || {}).forEach((k) => {
+            out[this._claveFactura(k)] = mapa[k];
+        });
+        return out;
+    }
+
     async cargarDatos() {
         try {
             console.log("[VistaResumenMensual] Solicitando resumenMensual...");
 
-            const data = await this.motor.enviarAccion("resumenMensual", {});
+            const data = await this.motor.enviarAccion("resumenMensual", {}) || {};
 
-            // El back ya devuelve la forma lista para la vista:
-            // { filas, nombresParticipantes, detallesPorFactura }
-            this.filasResumen = data.filas || [];
-            this.nombresParticipantes = data.nombresParticipantes || [];
-            this.detallePorFactura = data.detallesPorFactura || {};
+            console.log("[VistaResumenMensual] Respuesta cruda:", data);
+
+            const filas = Array.isArray(data.filas) ? data.filas : [];
+            this.nombresParticipantes = Array.isArray(data.nombresParticipantes)
+                ? data.nombresParticipantes
+                : [];
+
+            this.detallePorFactura = this._normalizarDetalles(
+                data.detallesPorFactura || {}
+            );
+
+            // Normalizar filas (importe + id)
+            this.filasResumen = filas.map((f) => ({
+                ...f,
+                idFactura: this._claveFactura(f.idFactura),
+                importe: this._normalizarImporte(f.importe),
+                participantes: f.participantes || {}
+            }));
+
+            console.log("[VistaResumenMensual] Filas normalizadas:", this.filasResumen);
+            console.log(
+                "[VistaResumenMensual] Claves detalle:",
+                Object.keys(this.detallePorFactura)
+            );
 
             this.tablaResumen.cargarResumen(
                 this.filasResumen,
                 this.nombresParticipantes
             );
-
-            console.log("[VistaResumenMensual] Datos cargados", {
-                filas: this.filasResumen.length,
-                participantes: this.nombresParticipantes
-            });
         } catch (error) {
             console.error("[VistaResumenMensual] Error cargando datos", error);
-
             this.filasResumen = [];
             this.nombresParticipantes = [];
             this.detallePorFactura = {};
@@ -74,16 +109,32 @@ export class VistaResumenMensual extends Vista {
     }
 
     abrirDetalle(fila) {
-        const det = this.detallePorFactura[fila.idFactura] || {
+        const id = this._claveFactura(fila?.idFactura);
+        const det = this.detallePorFactura[id] || {
             lineas: [],
             nombresParticipantes: this.nombresParticipantes || []
         };
 
+        const lineas = Array.isArray(det.lineas) ? det.lineas : [];
+        const nombres =
+            det.nombresParticipantes || this.nombresParticipantes || [];
+
+        console.log("[VistaResumenMensual] Abrir detalle", {
+            id,
+            lineas: lineas.length,
+            nombres,
+            det
+        });
+
         this.modalDetalle
             .cargar(
-                fila,
-                det.lineas || [],
-                det.nombresParticipantes || this.nombresParticipantes || []
+                {
+                    ...fila,
+                    idFactura: id,
+                    importe: this._normalizarImporte(fila?.importe)
+                },
+                lineas,
+                nombres
             )
             .mostrarModal();
     }
