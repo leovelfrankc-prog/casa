@@ -43,10 +43,8 @@ export class VistaResumenMensual extends Vista {
     }
 
     /**
-     * Convierte el resumen del back:
-     * [{ idFactura, responsable, deudor, monto, fecha?, importe? }]
-     * en filas:
-     * [{ idFactura, fecha, responsable, importe, participantes: { Nombre: monto } }]
+     * Back: [{ idFactura, responsable, deudor, monto, fecha?, importe? }]
+     * → filas de tabla resumen + nombres de participantes
      */
     normalizarResumen(lista = [], facturasMeta = {}) {
         const porFactura = new Map();
@@ -81,10 +79,10 @@ export class VistaResumenMensual extends Vista {
                 Number(item.monto || 0);
         });
 
-        const nombresParticipantes = [...nombresSet].sort();
-        const filas = [...porFactura.values()];
-
-        return { filas, nombresParticipantes };
+        return {
+            filas: [...porFactura.values()],
+            nombresParticipantes: [...nombresSet].sort()
+        };
     }
 
     async cargarDatos() {
@@ -94,8 +92,6 @@ export class VistaResumenMensual extends Vista {
                 {}
             );
 
-            // Si más adelante el back manda metadatos (fecha, importe),
-            // puedes pasar un mapa facturasMeta aquí.
             const { filas, nombresParticipantes } = this.normalizarResumen(
                 Array.isArray(resumenCrudo) ? resumenCrudo : [],
                 {}
@@ -104,14 +100,13 @@ export class VistaResumenMensual extends Vista {
             this.filasResumen = filas;
             this.nombresParticipantes = nombresParticipantes;
 
+            // Detalle por factura (líneas de producto).
+            // Cuando el back envíe el detalle real, sustitúyelo aquí.
             this.detallePorFactura = {};
             filas.forEach((f) => {
-                const deudas = Object.entries(f.participantes || {}).map(
-                    ([deudor, monto]) => ({ deudor, monto })
-                );
                 this.detallePorFactura[f.idFactura] = {
                     lineas: [],
-                    deudas
+                    nombresParticipantes
                 };
             });
 
@@ -120,6 +115,7 @@ export class VistaResumenMensual extends Vista {
             console.error("[VistaResumenMensual] Error cargando datos", error);
 
             // Datos de desarrollo
+            const nombres = ["Ana", "Luis", "Pedro"];
             const demo = [
                 {
                     idFactura: "FAC-0001",
@@ -136,30 +132,43 @@ export class VistaResumenMensual extends Vista {
                     participantes: { Luis: 40, Pedro: 20 }
                 }
             ];
-            const nombres = ["Ana", "Luis", "Pedro"];
 
             this.filasResumen = demo;
             this.nombresParticipantes = nombres;
+
             this.detallePorFactura = {
                 "FAC-0001": {
+                    nombresParticipantes: nombres,
                     lineas: [
                         {
-                            producto: "Leche",
+                            idDetalle: "DET-0001",
+                            detalle: "Leche",
+                            precio: 20,
                             cantidad: 2,
                             importe: 40,
-                            participantes: ["Luis", "Ana"]
+                            participantes: { Ana: true, Luis: true, Pedro: false }
+                        },
+                        {
+                            idDetalle: "DET-0002",
+                            detalle: "Pan",
+                            precio: 15,
+                            cantidad: 4,
+                            importe: 60,
+                            participantes: { Ana: true, Pedro: true }
                         }
-                    ],
-                    deudas: [
-                        { deudor: "Ana", monto: 25 },
-                        { deudor: "Pedro", monto: 25 }
                     ]
                 },
                 "FAC-0002": {
-                    lineas: [],
-                    deudas: [
-                        { deudor: "Luis", monto: 40 },
-                        { deudor: "Pedro", monto: 20 }
+                    nombresParticipantes: nombres,
+                    lineas: [
+                        {
+                            idDetalle: "DET-0010",
+                            detalle: "Internet",
+                            precio: 80,
+                            cantidad: 1,
+                            importe: 80,
+                            participantes: { Luis: true, Pedro: true, Ana: true }
+                        }
                     ]
                 }
             };
@@ -171,13 +180,15 @@ export class VistaResumenMensual extends Vista {
     abrirDetalle(fila) {
         const det = this.detallePorFactura[fila.idFactura] || {
             lineas: [],
-            deudas: Object.entries(fila.participantes || {}).map(
-                ([deudor, monto]) => ({ deudor, monto })
-            )
+            nombresParticipantes: this.nombresParticipantes || []
         };
 
         this.modalDetalle
-            .cargar(fila, det.lineas, det.deudas)
+            .cargar(
+                fila,
+                det.lineas || [],
+                det.nombresParticipantes || this.nombresParticipantes || []
+            )
             .mostrarModal();
     }
 }
