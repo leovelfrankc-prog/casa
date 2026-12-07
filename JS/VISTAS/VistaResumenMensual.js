@@ -8,11 +8,12 @@ export class VistaResumenMensual extends Vista {
 
     constructor(motor) {
         super();
+
         this.motor = motor;
 
         this.filasResumen = [];
-        this.nombresUsuarios = [];
-        this.detallePorFactura = {}; // idFactura -> { lineas, deudas }
+        this.nombresParticipantes = [];
+        this.detallePorFactura = {};
 
         this.tablaResumen = this.registrarComponente(
             new TablaResumenMensual({}, this.bus)
@@ -33,16 +34,19 @@ export class VistaResumenMensual extends Vista {
         this.aplicarConfiguracion({
             className: "container py-3"
         });
+        console.log("[VistaResumenMensual] Inicializada");
     }
 
     async activar() {
+        console.log("[VistaResumenMensual] Activando...");
         await this.cargarDatos();
     }
 
     /**
-     * Agrupa deudas del back:
-     * [{ idFactura, responsable, deudor, monto }]
-     * en filas de tabla + lista de nombres de columnas.
+     * Convierte el resumen del back:
+     * [{ idFactura, responsable, deudor, monto, fecha?, importe? }]
+     * en filas:
+     * [{ idFactura, fecha, responsable, importe, participantes: { Nombre: monto } }]
      */
     normalizarResumen(lista = [], facturasMeta = {}) {
         const porFactura = new Map();
@@ -56,9 +60,14 @@ export class VistaResumenMensual extends Vista {
                 const meta = facturasMeta[id] || {};
                 porFactura.set(id, {
                     idFactura: id,
-                    fecha: meta.fecha ?? item.fecha ?? "",
+                    fecha: item.fecha ?? meta.fecha ?? "",
                     responsable: item.responsable ?? meta.responsable ?? "",
-                    deudas: {}
+                    importe:
+                        item.importe ??
+                        meta.importe ??
+                        meta.total ??
+                        null,
+                    participantes: {}
                 });
             }
 
@@ -67,69 +76,70 @@ export class VistaResumenMensual extends Vista {
             if (!deudor) return;
 
             nombresSet.add(deudor);
-            fila.deudas[deudor] =
-                (Number(fila.deudas[deudor]) || 0) + Number(item.monto || 0);
+            fila.participantes[deudor] =
+                (Number(fila.participantes[deudor]) || 0) +
+                Number(item.monto || 0);
         });
 
-        const nombresUsuarios = [...nombresSet].sort();
+        const nombresParticipantes = [...nombresSet].sort();
         const filas = [...porFactura.values()];
 
-        return { filas, nombresUsuarios };
+        return { filas, nombresParticipantes };
     }
 
     async cargarDatos() {
         try {
-            // Preferible: una acción dedicada del back
-            // que devuelva resumen + detalle. Mientras tanto:
             const resumenCrudo = await this.motor.enviarAccion(
                 "resumenDeudasPorFactura",
                 {}
             );
 
-            // Opcional: metadatos de facturas (fecha, etc.)
-            // const inicio = await this.motor.enviarAccion("iniciar", { idUsuario: this.motor.idUsuario });
-
-            const { filas, nombresUsuarios } = this.normalizarResumen(
-                Array.isArray(resumenCrudo) ? resumenCrudo : []
+            // Si más adelante el back manda metadatos (fecha, importe),
+            // puedes pasar un mapa facturasMeta aquí.
+            const { filas, nombresParticipantes } = this.normalizarResumen(
+                Array.isArray(resumenCrudo) ? resumenCrudo : [],
+                {}
             );
 
             this.filasResumen = filas;
-            this.nombresUsuarios = nombresUsuarios;
+            this.nombresParticipantes = nombresParticipantes;
 
-            // Demo de detalle si el back aún no lo manda
             this.detallePorFactura = {};
             filas.forEach((f) => {
-                const deudas = Object.entries(f.deudas || {}).map(
+                const deudas = Object.entries(f.participantes || {}).map(
                     ([deudor, monto]) => ({ deudor, monto })
                 );
                 this.detallePorFactura[f.idFactura] = {
-                    lineas: [], // rellenar cuando el back envíe productos
+                    lineas: [],
                     deudas
                 };
             });
 
-            this.tablaResumen.cargarResumen(filas, nombresUsuarios);
+            this.tablaResumen.cargarResumen(filas, nombresParticipantes);
         } catch (error) {
-            console.error("[VistaResumenMensual] Error:", error);
+            console.error("[VistaResumenMensual] Error cargando datos", error);
 
-            // Datos demo en desarrollo
+            // Datos de desarrollo
             const demo = [
                 {
                     idFactura: "FAC-0001",
                     fecha: "2026-12-01",
                     responsable: "Luis",
-                    deudas: { Ana: 12.5, Pedro: 8 }
+                    importe: 100,
+                    participantes: { Ana: 25, Pedro: 25 }
                 },
                 {
                     idFactura: "FAC-0002",
                     fecha: "2026-12-03",
                     responsable: "Ana",
-                    deudas: { Luis: 20, Pedro: 5 }
+                    importe: 80,
+                    participantes: { Luis: 40, Pedro: 20 }
                 }
             ];
             const nombres = ["Ana", "Luis", "Pedro"];
+
             this.filasResumen = demo;
-            this.nombresUsuarios = nombres;
+            this.nombresParticipantes = nombres;
             this.detallePorFactura = {
                 "FAC-0001": {
                     lineas: [
@@ -141,18 +151,19 @@ export class VistaResumenMensual extends Vista {
                         }
                     ],
                     deudas: [
-                        { deudor: "Ana", monto: 12.5 },
-                        { deudor: "Pedro", monto: 8 }
+                        { deudor: "Ana", monto: 25 },
+                        { deudor: "Pedro", monto: 25 }
                     ]
                 },
                 "FAC-0002": {
                     lineas: [],
                     deudas: [
-                        { deudor: "Luis", monto: 20 },
-                        { deudor: "Pedro", monto: 5 }
+                        { deudor: "Luis", monto: 40 },
+                        { deudor: "Pedro", monto: 20 }
                     ]
                 }
             };
+
             this.tablaResumen.cargarResumen(demo, nombres);
         }
     }
@@ -160,10 +171,9 @@ export class VistaResumenMensual extends Vista {
     abrirDetalle(fila) {
         const det = this.detallePorFactura[fila.idFactura] || {
             lineas: [],
-            deudas: Object.entries(fila.deudas || {}).map(([deudor, monto]) => ({
-                deudor,
-                monto
-            }))
+            deudas: Object.entries(fila.participantes || {}).map(
+                ([deudor, monto]) => ({ deudor, monto })
+            )
         };
 
         this.modalDetalle
