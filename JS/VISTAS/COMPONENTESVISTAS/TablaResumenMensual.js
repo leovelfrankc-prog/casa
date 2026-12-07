@@ -11,7 +11,7 @@ export class TablaResumenMensual extends Tabla {
 
         this.bus = bus;
         this.botones = [];
-        this.nombresUsuarios = []; // columnas dinámicas (deudores)
+        this.participantes = []; // nombres de columnas dinámicas
 
         this.elemento.classList.add("caption-top");
         const caption = document.createElement("caption");
@@ -21,36 +21,52 @@ export class TablaResumenMensual extends Tabla {
     }
 
     /**
-     * @param {Array} filas - [{ idFactura, fecha, responsable, deudas: { Nombre: monto } }]
-     * @param {string[]} nombresUsuarios - nombres de columnas dinámicas
+     * @param {Array} filas
+     *  [{
+     *    idFactura,
+     *    fecha,
+     *    responsable,
+     *    importe,
+     *    participantes: { "Ana": 12.5, "Luis": 0 }  // monto por participante
+     *  }]
+     * @param {string[]} participantes - nombres para columnas dinámicas
      */
-    cargarResumen(filas = [], nombresUsuarios = []) {
+    cargarResumen(filas = [], participantes = []) {
         this._limpiarBotones();
-        this.nombresUsuarios = nombresUsuarios;
+        this.participantes = participantes;
 
-        // Encabezados fijos + dinámicos + acciones
         const encabezados = [
             "ID factura",
             "Fecha",
             "Responsable",
-            ...nombresUsuarios,
+            "Importe",
+            ...participantes,
             "Acciones"
         ];
         this.establecerEncabezados(encabezados);
-
         this.limpiarCuerpo();
 
         filas.forEach((fila) => {
             const celdas = [
                 fila.idFactura ?? "",
                 fila.fecha ?? "",
-                fila.responsable ?? ""
+                fila.responsable ?? "",
+                fila.importe != null && fila.importe !== ""
+                    ? Number(fila.importe).toFixed(2)
+                    : "—"
             ];
 
-            // Monto que cada usuario adeuda al responsable
-            nombresUsuarios.forEach((nombre) => {
-                const monto = Number(fila.deudas?.[nombre] ?? 0);
-                celdas.push(monto > 0 ? monto.toFixed(2) : "—");
+            // Columnas dinámicas: un campo por participante
+            participantes.forEach((nombre) => {
+                const valor = fila.participantes?.[nombre];
+                if (valor === undefined || valor === null || valor === "") {
+                    celdas.push("—");
+                } else if (typeof valor === "number" || !Number.isNaN(Number(valor))) {
+                    const n = Number(valor);
+                    celdas.push(n > 0 ? n.toFixed(2) : "—");
+                } else {
+                    celdas.push(String(valor));
+                }
             });
 
             const btnVer = new Boton({
