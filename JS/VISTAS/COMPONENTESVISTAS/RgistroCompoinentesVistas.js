@@ -4,7 +4,10 @@ export {ModalValidacionCompra} from "./ModalValidacionCompra.js";
 export { TablaListaTareas } from "./TablaTareas.js";
 export { TablaPagosPendientes } from "./TablaPagosPendientes.js";
 export { ModalConfirmacionTarea } from "./ModalConfirmacionTarea.js";
+export { TablaResumenMensual } from "./TablaResumenMensual.js";
+export { ModalDetalleResumen } from "./ModalDetalleResumen.js";
 export { ModalPago } from "./ModalPago.js";
 export {VistaInicio} from "../VistaInicio.js";
 export {VistaCompras} from "../VistaCompras.js";
+export { VistaResumenMensual } from "../VistaResumenMensual.js";
 
