@@ -47,18 +47,22 @@ export class VistaInicio extends Vista {
         this.registrarEventos({
             "factura:revisar": (factura) =>
                 this.abrirDetalleFactura(factura),
+
             "factura:participacionCambiada": (payload) =>
                 this.alCambiarParticipacion(payload),
+
             "factura:guardarDetalle": (payload) =>
                 this.guardarDetalleFactura(payload),
 
             "tarea:ejecutada": (tarea) =>
                 this.modalConfirmacionTarea.abrirConTarea(tarea),
+
             "tarea:confirmada": (tarea) =>
                 console.log("[VistaInicio] Tarea confirmada", tarea),
 
             "pago:pagar": (pago) =>
                 this.modalPago.abrirConPago(pago),
+
             "pago:enviado": (payload) =>
                 console.log("[VistaInicio] Pago enviado", payload)
         });
@@ -73,46 +77,91 @@ export class VistaInicio extends Vista {
         console.log("[VistaInicio] Inicializada");
     }
 
+    /**
+     * Llamado por Motor.inicio() cuando llegan los datos del back.
+     */
+    aplicarDatosInicio(datos = {}) {
+        this.facturasPendientes = datos.facturasPendientes || [];
+        this.detallesFacturas = datos.detallesFacturas || [];
+        this.tareas = datos.tareas || [];
+        this.pagosPendientes = datos.pagosPendientes || [];
+
+        console.log("[VistaInicio] Datos de inicio aplicados", {
+            facturas: this.facturasPendientes.length,
+            detalles: this.detallesFacturas.length,
+            tareas: this.tareas.length,
+            pagos: this.pagosPendientes.length
+        });
+    }
+
+    /**
+     * Pinta las tablas con lo que ya tiene la vista / motor.
+     */
+    renderizarTablas() {
+        if (this.tablaPendientes) {
+            this.tablaPendientes.cargarFacturas(this.facturasPendientes);
+        }
+        if (this.tablaTareas && typeof this.tablaTareas.cargarTareas === "function") {
+            this.tablaTareas.cargarTareas(this.tareas);
+        }
+        if (this.tablaPagos && typeof this.tablaPagos.cargarPagos === "function") {
+            this.tablaPagos.cargarPagos(this.pagosPendientes);
+        }
+    }
+
     async activar() {
         console.log("[VistaInicio] Activando...");
+
+        // Si el motor ya cargó en inicio(), usamos caché
+        if (this.motor?.listo && this.motor.datosInicio) {
+            this.aplicarDatosInicio(this.motor.datosInicio);
+            this.renderizarTablas();
+            return;
+        }
+
+        // Si ya hay datos en la vista (aplicarDatosInicio previo)
+        if (
+            this.facturasPendientes.length ||
+            this.tareas.length ||
+            this.pagosPendientes.length
+        ) {
+            this.renderizarTablas();
+            return;
+        }
+
+        // Fallback: pedir al back
         await this.cargarDatos();
     }
 
     async cargarDatos() {
         try {
+            console.log("[VistaInicio] Solicitando datos...");
+
             const resultado = await this.motor.enviarAccion("iniciar", {
                 idUsuario: this.motor.idUsuario
             });
 
-            this.facturasPendientes = resultado.facturasPendientes || [];
-            this.detallesFacturas = resultado.detallesFacturas || [];
+            this.aplicarDatosInicio({
+                facturasPendientes: resultado?.facturasPendientes || [],
+                detallesFacturas: resultado?.detallesFacturas || [],
+                tareas: resultado?.tareas || [],
+                pagosPendientes: resultado?.pagosPendientes || []
+            });
 
-            // Demo hasta que el back envíe estos datos
-            this.tareas = resultado.tareas || [
-                { idTarea: "TAR-0001", tarea: "Revisar despensa" },
-                { idTarea: "TAR-0002", tarea: "Pagar luz" }
-            ];
+            // Actualizar caché del motor
+            if (this.motor) {
+                this.motor.datosInicio = {
+                    facturasPendientes: this.facturasPendientes,
+                    detallesFacturas: this.detallesFacturas,
+                    tareas: this.tareas,
+                    pagosPendientes: this.pagosPendientes
+                };
+                this.motor.listo = true;
+            }
 
-            this.pagosPendientes = resultado.pagosPendientes || [
-                { idPago: "PAG-0001", de: "Ana", a: "Luis" },
-                { idPago: "PAG-0002", de: "Luis", a: "Ana" }
-            ];
-
-            this.tablaPendientes.cargarFacturas(this.facturasPendientes);
-            this.tablaTareas.cargarTareas(this.tareas);
-            this.tablaPagos.cargarPagos(this.pagosPendientes);
+            this.renderizarTablas();
         } catch (error) {
             console.error("[VistaInicio] Error cargando datos", error);
-
-            // Aun con error de red, mostrar demos de las tablas nuevas
-            this.tareas = [
-                { idTarea: "TAR-0001", tarea: "Revisar despensa" }
-            ];
-            this.pagosPendientes = [
-                { idPago: "PAG-0001", de: "Ana", a: "Luis" }
-            ];
-            this.tablaTareas.cargarTareas(this.tareas);
-            this.tablaPagos.cargarPagos(this.pagosPendientes);
         }
     }
 
@@ -120,7 +169,10 @@ export class VistaInicio extends Vista {
         const detalles = this.detallesFacturas.filter(
             (item) => item.idFactura === factura.id
         );
-        this.modalDetalle.cargarDetalle(factura, detalles).mostrarModal();
+
+        this.modalDetalle
+            .cargarDetalle(factura, detalles)
+            .mostrarModal();
     }
 
     alCambiarParticipacion(payload) {
@@ -128,6 +180,53 @@ export class VistaInicio extends Vista {
     }
 
     async guardarDetalleFactura(payload) {
-        // ... tu lógica actual de guardar factura ...
+        try {
+            const factura = payload?.factura;
+            const detalles = payload?.detalles || [];
+
+            if (!factura?.id) {
+                alert("No hay factura para guardar.");
+                return;
+            }
+
+            const resultado = await this.motor.enviarAccion(
+                "actualizarestadofactura",
+                {
+                    idFactura: factura.id,
+                    idUsuario: this.motor.idUsuario,
+                    detalles: detalles.map((d) => ({
+                        idDetalle: d.idDetalle,
+                        participa: Boolean(d.participa)
+                    }))
+                }
+            );
+
+            this.aplicarDatosInicio({
+                facturasPendientes: resultado?.facturasPendientes || [],
+                detallesFacturas: resultado?.detallesFacturas || [],
+                tareas: this.tareas,
+                pagosPendientes: this.pagosPendientes
+            });
+
+            if (this.motor) {
+                this.motor.datosInicio = {
+                    ...this.motor.datosInicio,
+                    facturasPendientes: this.facturasPendientes,
+                    detallesFacturas: this.detallesFacturas
+                };
+            }
+
+            this.renderizarTablas();
+
+            if (
+                this.modalDetalle &&
+                typeof this.modalDetalle.cerrar === "function"
+            ) {
+                this.modalDetalle.cerrar();
+            }
+        } catch (error) {
+            console.error("[VistaInicio] Error al guardar detalle", error);
+            alert(`No se pudo guardar: ${error.message || error}`);
+        }
     }
 }
