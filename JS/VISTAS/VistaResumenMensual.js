@@ -1,8 +1,9 @@
 import {
     Vista,
+    Boton,
     TablaResumenMensual,
-    TablaDeudaNeta,
-    ModalDetalleResumen
+    ModalDetalleResumen,
+    ModalDeudaNeta
 } from "../REGISTRO.js";
 
 export class VistaResumenMensual extends Vista {
@@ -16,16 +17,20 @@ export class VistaResumenMensual extends Vista {
         this.nombresParticipantes = [];
         this.detallePorFactura = {};
 
+        // Resultado de procesarDeudaNeta
+        this.deudaNetaNombres = [];
+        this.deudaNetaMatriz = {};
+
         this.tablaResumen = this.registrarComponente(
             new TablaResumenMensual({}, this.bus)
         );
 
-        this.tablaDeudaNeta = this.registrarComponente(
-            new TablaDeudaNeta({}, this.bus)
-        );
-
         this.modalDetalle = this.registrarComponente(
             new ModalDetalleResumen({}, this.bus)
+        );
+
+        this.modalDeudaNeta = this.registrarComponente(
+            new ModalDeudaNeta({}, this.bus)
         );
 
         this.registrarEventos({
@@ -37,8 +42,24 @@ export class VistaResumenMensual extends Vista {
 
     inicializar() {
         this.aplicarConfiguracion({
-            className: "container py-3 d-flex flex-column gap-4"
+            className: "container py-3 d-flex flex-column gap-3"
         });
+
+        this.btnDeudaNeta = new Boton({
+            texto: "Ver deuda neta",
+            className: "btn btn-outline-primary align-self-start"
+        });
+
+        this.btnDeudaNeta.elemento.addEventListener("click", () => {
+            this.abrirDeudaNeta();
+        });
+
+        // El botón arriba; la tabla de resumen ya la insertó registrarComponente
+        this.elemento.insertBefore(
+            this.btnDeudaNeta.obtenerElemento(),
+            this.elemento.firstChild
+        );
+
         console.log("[VistaResumenMensual] Inicializada");
     }
 
@@ -69,12 +90,8 @@ export class VistaResumenMensual extends Vista {
     }
 
     /**
-     * Calcula deuda neta entre usuarios a partir del resumen.
-     * Cada entrada de participantes[nombre] = monto que ese usuario
-     * debe al responsable de la factura.
-     *
-     * @returns {{ nombres: string[], matriz: Object }}
-     * matriz[deudor][acreedor] = monto neto (> 0 si deudor debe a acreedor)
+     * participantes[nombre] = monto que debe al responsable.
+     * matriz[deudor][acreedor] = neto (> 0 si deudor debe a acreedor).
      */
     procesarDeudaNeta(filas = []) {
         const bruta = {};
@@ -91,16 +108,17 @@ export class VistaResumenMensual extends Vista {
             if (!acreedor) return;
             nombresSet.add(acreedor);
 
-            const partes = fila.participantes || {};
-            Object.entries(partes).forEach(([deudorRaw, montoRaw]) => {
-                const deudor = String(deudorRaw ?? "").trim();
-                const monto = Number(montoRaw);
-                if (!deudor || !Number.isFinite(monto) || monto <= 0) return;
-                if (deudor === acreedor) return;
+            Object.entries(fila.participantes || {}).forEach(
+                ([deudorRaw, montoRaw]) => {
+                    const deudor = String(deudorRaw ?? "").trim();
+                    const monto = Number(montoRaw);
+                    if (!deudor || !Number.isFinite(monto) || monto <= 0) return;
+                    if (deudor === acreedor) return;
 
-                nombresSet.add(deudor);
-                sumar(deudor, acreedor, monto);
-            });
+                    nombresSet.add(deudor);
+                    sumar(deudor, acreedor, monto);
+                }
+            );
         });
 
         const nombres = [...nombresSet].sort();
@@ -125,18 +143,13 @@ export class VistaResumenMensual extends Vista {
 
     async cargarDatos() {
         try {
-            console.log("[VistaResumenMensual] Solicitando resumenMensual...");
-
             const data =
                 (await this.motor.enviarAccion("resumenMensual", {})) || {};
-
-            console.log("[VistaResumenMensual] Respuesta cruda:", data);
 
             const filas = Array.isArray(data.filas) ? data.filas : [];
             this.nombresParticipantes = Array.isArray(data.nombresParticipantes)
                 ? data.nombresParticipantes
                 : [];
-
             this.detallePorFactura = this._normalizarDetalles(
                 data.detallesPorFactura || {}
             );
@@ -156,17 +169,24 @@ export class VistaResumenMensual extends Vista {
             const { nombres, matriz } = this.procesarDeudaNeta(
                 this.filasResumen
             );
-            this.tablaDeudaNeta.cargarMatriz(nombres, matriz);
+            this.deudaNetaNombres = nombres;
+            this.deudaNetaMatriz = matriz;
 
-            console.log("[VistaResumenMensual] Deuda neta:", { nombres, matriz });
         } catch (error) {
             console.error("[VistaResumenMensual] Error cargando datos", error);
             this.filasResumen = [];
             this.nombresParticipantes = [];
             this.detallePorFactura = {};
+            this.deudaNetaNombres = [];
+            this.deudaNetaMatriz = {};
             this.tablaResumen.cargarResumen([], []);
-            this.tablaDeudaNeta.cargarMatriz([], {});
         }
+    }
+
+    abrirDeudaNeta() {
+        this.modalDeudaNeta
+            .cargarMatriz(this.deudaNetaNombres, this.deudaNetaMatriz)
+            .mostrarModal();
     }
 
     abrirDetalle(fila) {
@@ -176,10 +196,6 @@ export class VistaResumenMensual extends Vista {
             nombresParticipantes: this.nombresParticipantes || []
         };
 
-        const lineas = Array.isArray(det.lineas) ? det.lineas : [];
-        const nombres =
-            det.nombresParticipantes || this.nombresParticipantes || [];
-
         this.modalDetalle
             .cargar(
                 {
@@ -187,8 +203,8 @@ export class VistaResumenMensual extends Vista {
                     idFactura: id,
                     importe: this._normalizarImporte(fila?.importe)
                 },
-                lineas,
-                nombres
+                det.lineas || [],
+                det.nombresParticipantes || this.nombresParticipantes || []
             )
             .mostrarModal();
     }
