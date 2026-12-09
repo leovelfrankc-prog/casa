@@ -65,6 +65,12 @@ export class VistaResumenMensual extends Vista {
 
     async activar() {
         console.log("[VistaResumenMensual] Activando...");
+
+        // Lectura inmediata desde la caché del motor si ya existe resumen cargado
+        if (this._cargarDesdeMotorSiExiste()) {
+            return;
+        }
+
         await this.cargarDatos(false);
     }
 
@@ -90,12 +96,19 @@ export class VistaResumenMensual extends Vista {
     }
 
     _tieneDatosValidos(data) {
-        if (!data || typeof data !== "object") return false;
-        return (
-            Array.isArray(data.filas) ||
-            Array.isArray(data.nombresParticipantes) ||
-            (data.detallesPorFactura && Object.keys(data.detallesPorFactura).length > 0)
-        );
+        if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+        return Array.isArray(data.filas) && data.filas.length > 0;
+    }
+
+    _cargarDesdeMotorSiExiste() {
+        const resumenMotor = this.motor?.datosInicio?.facturasResumen;
+        if (!this._tieneDatosValidos(resumenMotor)) {
+            return false;
+        }
+
+        console.log("[VistaResumenMensual] Carga instantánea desde Motor");
+        this.aplicarDatosResumen(resumenMotor);
+        return true;
     }
 
     /**
@@ -184,11 +197,7 @@ export class VistaResumenMensual extends Vista {
 
     async cargarDatos(forzar = false) {
         try {
-            const resumenMotor = this.motor?.datosInicio?.facturasResumen;
-
-            if (!forzar && this._tieneDatosValidos(resumenMotor)) {
-                console.log("[VistaResumenMensual] Usando resumen desde Motor");
-                this.aplicarDatosResumen(resumenMotor);
+            if (!forzar && this._cargarDesdeMotorSiExiste()) {
                 return;
             }
 
