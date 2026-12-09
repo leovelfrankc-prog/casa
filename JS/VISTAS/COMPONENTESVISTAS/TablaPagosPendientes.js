@@ -22,16 +22,40 @@ export class TablaPagosPendientes extends Tabla {
             "ID pago",
             "De",
             "A",
+            "Importe",
             "Acciones"
         ]);
+    }
+
+    _formatearImporte(valor) {
+        const num = Number(valor);
+        if (!Number.isFinite(num)) return "$0.00";
+        return `$${num.toFixed(2)}`;
     }
 
     cargarPagos(pagos = []) {
         this._limpiarBotones();
 
+        const filasNormalizadas = (Array.isArray(pagos) ? pagos : []).map((pago) => {
+            const de = String(pago.de ?? pago.deudor ?? "").trim();
+            const a = String(pago.a ?? pago.acreedor ?? "").trim();
+            const importeNum = Number(pago.importe ?? 0);
+
+            return {
+                ...pago,
+                idPago: String(pago.idPago ?? "").trim(),
+                deudor: pago.deudor ?? de,
+                acreedor: pago.acreedor ?? a,
+                de,
+                a,
+                importe: this._formatearImporte(importeNum),
+                importeNumerico: Number.isFinite(importeNum) ? importeNum : 0
+            };
+        });
+
         this.cargarDatos(
-            pagos,
-            ["idPago", "de", "a"],
+            filasNormalizadas,
+            ["idPago", "de", "a", "importe"],
             (pago) => {
                 const btn = new Boton({
                     texto: "Pagar",
