@@ -77,14 +77,37 @@ export class VistaInicio extends Vista {
         console.log("[VistaInicio] Inicializada");
     }
 
+    _normalizarDatos(fuente = {}) {
+        const cacheMotor = this.motor?.datosInicio || {};
+        return {
+            facturasPendientes:
+                fuente.facturasPendientes ?? cacheMotor.facturasPendientes ?? this.facturasPendientes ?? [],
+            detallesFacturas:
+                fuente.detallesFacturas ?? cacheMotor.detallesFacturas ?? this.detallesFacturas ?? [],
+            tareas:
+                fuente.tareas ?? cacheMotor.tareas ?? this.tareas ?? [],
+            pagosPendientes:
+                fuente.pagosPendientes ?? cacheMotor.pagosPendientes ?? this.pagosPendientes ?? []
+        };
+    }
+
     /**
-     * Llamado por Motor.inicio() cuando llegan los datos del back.
+     * Llamado por Motor.inicio() o al sincronizar datos desde el motor.
      */
     aplicarDatosInicio(datos = {}) {
-        this.facturasPendientes = datos.facturasPendientes || [];
-        this.detallesFacturas = datos.detallesFacturas || [];
-        this.tareas = datos.tareas || [];
-        this.pagosPendientes = datos.pagosPendientes || [];
+        const normalizados = this._normalizarDatos(datos);
+
+        this.facturasPendientes = normalizados.facturasPendientes;
+        this.detallesFacturas = normalizados.detallesFacturas;
+        this.tareas = normalizados.tareas;
+        this.pagosPendientes = normalizados.pagosPendientes;
+
+        if (this.motor) {
+            this.motor.datosInicio = {
+                ...(this.motor.datosInicio || {}),
+                ...normalizados
+            };
+        }
 
         console.log("[VistaInicio] Datos de inicio aplicados", {
             facturas: this.facturasPendientes.length,
@@ -112,14 +135,14 @@ export class VistaInicio extends Vista {
     async activar() {
         console.log("[VistaInicio] Activando...");
 
-        // Si el motor ya cargó en inicio(), usamos caché
+        // Si el motor ya cargó en inicio(), tomamos siempre los datos frescos del motor
         if (this.motor?.listo && this.motor.datosInicio) {
             this.aplicarDatosInicio(this.motor.datosInicio);
             this.renderizarTablas();
             return;
         }
 
-        // Si ya hay datos en la vista (aplicarDatosInicio previo)
+        // Si ya hay datos en la vista
         if (
             this.facturasPendientes.length ||
             this.tareas.length ||
@@ -141,21 +164,8 @@ export class VistaInicio extends Vista {
                 idUsuario: this.motor.idUsuario
             });
 
-            this.aplicarDatosInicio({
-                facturasPendientes: resultado?.facturasPendientes || [],
-                detallesFacturas: resultado?.detallesFacturas || [],
-                tareas: resultado?.tareas || [],
-                pagosPendientes: resultado?.pagosPendientes || []
-            });
-
-            // Actualizar caché del motor
+            this.aplicarDatosInicio(resultado || {});
             if (this.motor) {
-                this.motor.datosInicio = {
-                    facturasPendientes: this.facturasPendientes,
-                    detallesFacturas: this.detallesFacturas,
-                    tareas: this.tareas,
-                    pagosPendientes: this.pagosPendientes
-                };
                 this.motor.listo = true;
             }
 
@@ -166,8 +176,9 @@ export class VistaInicio extends Vista {
     }
 
     abrirDetalleFactura(factura) {
+        const idFactura = String(factura?.id ?? factura?.idFactura ?? "").trim();
         const detalles = this.detallesFacturas.filter(
-            (item) => item.idFactura === factura.id
+            (item) => String(item.idFactura ?? "").trim() === idFactura
         );
 
         this.modalDetalle
@@ -183,8 +194,9 @@ export class VistaInicio extends Vista {
         try {
             const factura = payload?.factura;
             const detalles = payload?.detalles || [];
+            const idFactura = factura?.id ?? factura?.idFactura;
 
-            if (!factura?.id) {
+            if (!idFactura) {
                 alert("No hay factura para guardar.");
                 return;
             }
@@ -192,7 +204,7 @@ export class VistaInicio extends Vista {
             const resultado = await this.motor.enviarAccion(
                 "actualizarestadofactura",
                 {
-                    idFactura: factura.id,
+                    idFactura,
                     idUsuario: this.motor.idUsuario,
                     detalles: detalles.map((d) => ({
                         idDetalle: d.idDetalle,
@@ -201,21 +213,7 @@ export class VistaInicio extends Vista {
                 }
             );
 
-            this.aplicarDatosInicio({
-                facturasPendientes: resultado?.facturasPendientes || [],
-                detallesFacturas: resultado?.detallesFacturas || [],
-                tareas: this.tareas,
-                pagosPendientes: this.pagosPendientes
-            });
-
-            if (this.motor) {
-                this.motor.datosInicio = {
-                    ...this.motor.datosInicio,
-                    facturasPendientes: this.facturasPendientes,
-                    detallesFacturas: this.detallesFacturas
-                };
-            }
-
+            this.aplicarDatosInicio(resultado || {});
             this.renderizarTablas();
 
             if (
