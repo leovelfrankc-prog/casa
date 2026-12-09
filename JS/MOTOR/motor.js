@@ -1,7 +1,8 @@
 import {
     VistaInicio,
     VistaCompras,
-    VistaResumenMensual
+    VistaResumenMensual,
+    Progress
 } from "../REGISTRO.js";
 
 const URL_API_APPS_SCRIPT =
@@ -14,13 +15,16 @@ export class Motor {
         this.idUsuario = "USR-0001";
 
         this.vistaActual = null;
+        this._progresoCarga = null;
+        this._intervaloCarga = null;
 
         // Caché global de arranque
         this.datosInicio = {
             facturasPendientes: [],
             detallesFacturas: [],
             tareas: [],
-            pagosPendientes: []
+            pagosPendientes: [],
+            facturasResumen: []
         };
 
         this.listo = false;
@@ -43,25 +47,67 @@ export class Motor {
     // ARRANQUE
     // ============================================
 
-    mostrarCargando(texto = "Cargando...") {
+    _detenerAnimacionCarga() {
+        if (this._intervaloCarga) {
+            clearInterval(this._intervaloCarga);
+            this._intervaloCarga = null;
+        }
+    }
+
+    mostrarCargando(texto = "Cargando...", valorInicial = 15) {
         const app = document.getElementById("app");
         if (!app) return;
 
+        this._detenerAnimacionCarga();
         app.replaceChildren();
 
         const wrap = document.createElement("div");
-        wrap.className =
-            "container py-5 text-center text-muted";
-        wrap.innerHTML = `
-            <div class="spinner-border mb-3" role="status"></div>
-            <p class="mb-0">${texto}</p>
-        `;
+        wrap.className = "container py-5 text-center text-muted";
+
+        const progress = new Progress({
+            valor: valorInicial,
+            color: "primary",
+            striped: true,
+            animado: true,
+            altura: "20px",
+            className: "progress mb-3"
+        });
+
+        const label = document.createElement("p");
+        label.className = "mb-0";
+        label.textContent = texto;
+
+        wrap.appendChild(progress.elemento);
+        wrap.appendChild(label);
         app.appendChild(wrap);
+
+        this._progresoCarga = progress;
+
+        // Avance suave simulado hasta 85% mientras responde el backend
+        this._intervaloCarga = setInterval(() => {
+            if (!this._progresoCarga) return;
+            if (this._progresoCarga.valor < 85) {
+                this._progresoCarga.incrementar(5);
+            }
+        }, 250);
+    }
+
+    completarCarga(texto = "Listo") {
+        this._detenerAnimacionCarga();
+        if (this._progresoCarga) {
+            this._progresoCarga
+                .establecerColor("success")
+                .establecerValor(100)
+                .establecerTexto("100%");
+        }
+        const app = document.getElementById("app");
+        const label = app?.querySelector("p");
+        if (label && texto) label.textContent = texto;
     }
 
     async inicio() {
         try {
-            this.mostrarCargando("Cargando información...");
+            this.mostrarCargando("Cargando información...", 15);
 
             console.log("[Motor] Solicitud inicio al back...");
 
@@ -69,12 +115,15 @@ export class Motor {
                 idUsuario: this.idUsuario
             });
 
-            // Guardar en el motor
+            this.completarCarga("Información cargada");
+
+            // Guardar en el motor usando ?. por si algún campo viene undefined/null
             this.datosInicio = {
                 facturasPendientes: resultado?.facturasPendientes || [],
                 detallesFacturas: resultado?.detallesFacturas || [],
                 tareas: resultado?.tareas || [],
-                pagosPendientes: resultado?.pagosPendientes || []
+                pagosPendientes: resultado?.pagosPendientes || [],
+                facturasResumen: resultado?.facturasResumen || []
             };
 
             this.listo = true;
@@ -93,6 +142,7 @@ export class Motor {
             await this.cambiarVista("Inicio");
 
         } catch (error) {
+            this._detenerAnimacionCarga();
             console.error("[Motor] Error en inicio:", error);
 
             const app = document.getElementById("app");
