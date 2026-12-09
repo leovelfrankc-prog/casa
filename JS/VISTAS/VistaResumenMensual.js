@@ -65,7 +65,7 @@ export class VistaResumenMensual extends Vista {
 
     async activar() {
         console.log("[VistaResumenMensual] Activando...");
-        await this.cargarDatos();
+        await this.cargarDatos(false);
     }
 
     _normalizarImporte(valor) {
@@ -87,6 +87,47 @@ export class VistaResumenMensual extends Vista {
             out[this._claveFactura(k)] = mapa[k];
         });
         return out;
+    }
+
+    _tieneDatosValidos(data) {
+        if (!data || typeof data !== "object") return false;
+        return (
+            Array.isArray(data.filas) ||
+            Array.isArray(data.nombresParticipantes) ||
+            (data.detallesPorFactura && Object.keys(data.detallesPorFactura).length > 0)
+        );
+    }
+
+    /**
+     * Aplica un objeto de resumen (sea del motor o del backend) a la vista
+     * y recalcula la deuda neta.
+     */
+    aplicarDatosResumen(data = {}) {
+        const filas = Array.isArray(data.filas) ? data.filas : [];
+        this.nombresParticipantes = Array.isArray(data.nombresParticipantes)
+            ? data.nombresParticipantes
+            : [];
+        this.detallePorFactura = this._normalizarDetalles(
+            data.detallesPorFactura || {}
+        );
+
+        this.filasResumen = filas.map((f) => ({
+            ...f,
+            idFactura: this._claveFactura(f.idFactura),
+            importe: this._normalizarImporte(f.importe),
+            participantes: f.participantes || {}
+        }));
+
+        this.tablaResumen.cargarResumen(
+            this.filasResumen,
+            this.nombresParticipantes
+        );
+
+        const { nombres, matriz } = this.procesarDeudaNeta(
+            this.filasResumen
+        );
+        this.deudaNetaNombres = nombres;
+        this.deudaNetaMatriz = matriz;
     }
 
     /**
@@ -141,36 +182,31 @@ export class VistaResumenMensual extends Vista {
         return { nombres, matriz };
     }
 
-    async cargarDatos() {
+    async cargarDatos(forzar = false) {
         try {
+            const resumenMotor = this.motor?.datosInicio?.facturasResumen;
+
+            if (!forzar && this._tieneDatosValidos(resumenMotor)) {
+                console.log("[VistaResumenMensual] Usando resumen desde Motor");
+                this.aplicarDatosResumen(resumenMotor);
+                return;
+            }
+
             const data =
                 (await this.motor.enviarAccion("resumenMensual", {})) || {};
 
-            const filas = Array.isArray(data.filas) ? data.filas : [];
-            this.nombresParticipantes = Array.isArray(data.nombresParticipantes)
-                ? data.nombresParticipantes
-                : [];
-            this.detallePorFactura = this._normalizarDetalles(
-                data.detallesPorFactura || {}
-            );
+            this.aplicarDatosResumen(data);
 
-            this.filasResumen = filas.map((f) => ({
-                ...f,
-                idFactura: this._claveFactura(f.idFactura),
-                importe: this._normalizarImporte(f.importe),
-                participantes: f.participantes || {}
-            }));
-
-            this.tablaResumen.cargarResumen(
-                this.filasResumen,
-                this.nombresParticipantes
-            );
-
-            const { nombres, matriz } = this.procesarDeudaNeta(
-                this.filasResumen
-            );
-            this.deudaNetaNombres = nombres;
-            this.deudaNetaMatriz = matriz;
+            if (this.motor) {
+                this.motor.datosInicio = {
+                    ...(this.motor.datosInicio || {}),
+                    facturasResumen: {
+                        filas: data.filas || [],
+                        nombresParticipantes: data.nombresParticipantes || [],
+                        detallesPorFactura: data.detallesPorFactura || {}
+                    }
+                };
+            }
 
         } catch (error) {
             console.error("[VistaResumenMensual] Error cargando datos", error);
