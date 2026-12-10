@@ -24,8 +24,12 @@ export class VistaInicio extends Vista {
             new TablaFacturasPendientes({}, this.bus)
         );
 
+        // Pasamos el idUsuario desde el principio (si ya existe)
         this.tablaTareas = this.registrarComponente(
-            new TablaListaTareas({}, this.bus)
+            new TablaListaTareas(
+                { idUsuario: this.motor?.idUsuario || null },
+                this.bus
+            )
         );
 
         this.tablaPagos = this.registrarComponente(
@@ -58,13 +62,20 @@ export class VistaInicio extends Vista {
                 this.modalConfirmacionTarea.abrirConTarea(tarea),
 
             "tarea:confirmada": (tarea) =>
-                console.log("[VistaInicio] Tarea confirmada", tarea),
+                this.confirmarTareaEjecutada(tarea),
 
             "pago:pagar": (pago) =>
                 this.modalPago.abrirConPago(pago),
 
             "pago:enviado": (payload) =>
-                console.log("[VistaInicio] Pago enviado", payload)
+                console.log("[VistaInicio] Pago enviado", payload),
+
+            // ----- Nuevos eventos de tareas -----
+            "tareas:cambiarVista": (payload) =>
+                this.cambiarVistaTareas(payload),
+
+            "tarea:agregar": (payload) =>
+                this.agregarTarea(payload)
         });
 
         this.inicializar();
@@ -102,6 +113,11 @@ export class VistaInicio extends Vista {
         this.tareas = normalizados.tareas;
         this.pagosPendientes = normalizados.pagosPendientes;
 
+        // Aseguramos que la tabla de tareas tenga el idUsuario actual
+        if (this.tablaTareas && this.motor?.idUsuario) {
+            this.tablaTareas.setIdUsuario(this.motor.idUsuario);
+        }
+
         if (this.motor) {
             this.motor.datosInicio = {
                 ...(this.motor.datosInicio || {}),
@@ -134,6 +150,11 @@ export class VistaInicio extends Vista {
 
     async activar() {
         console.log("[VistaInicio] Activando...");
+
+        // Garantizamos idUsuario en la tabla
+        if (this.tablaTareas && this.motor?.idUsuario) {
+            this.tablaTareas.setIdUsuario(this.motor.idUsuario);
+        }
 
         // Si el motor ya cargó en inicio(), tomamos siempre los datos frescos del motor
         if (this.motor?.listo && this.motor.datosInicio) {
@@ -175,6 +196,9 @@ export class VistaInicio extends Vista {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Facturas
+    // ------------------------------------------------------------------
     abrirDetalleFactura(factura) {
         const idFactura = String(factura?.id ?? factura?.idFactura ?? "").trim();
         const detalles = this.detallesFacturas.filter(
@@ -225,6 +249,103 @@ export class VistaInicio extends Vista {
         } catch (error) {
             console.error("[VistaInicio] Error al guardar detalle", error);
             alert(`No se pudo guardar: ${error.message || error}`);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Tareas
+    // ------------------------------------------------------------------
+    async cambiarVistaTareas({ vista, idUsuario } = {}) {
+        try {
+            const id = vista === "casa"
+                ? "casa"
+                : (idUsuario || this.motor?.idUsuario);
+
+            console.log("[VistaInicio] Cambiando vista de tareas →", id);
+
+            const resultado = await this.motor.enviarAccion("obtenerTareasPendientes", {
+                idUsuario: id
+            });
+
+            // Aceptamos tanto { tareas: [...] } como un array directo
+            this.tareas = Array.isArray(resultado)
+                ? resultado
+                : (resultado?.tareas || []);
+
+            this.tablaTareas.cargarTareas(this.tareas);
+        } catch (error) {
+            console.error("[VistaInicio] Error al cambiar vista de tareas", error);
+            alert(error.message || "No se pudieron cargar las tareas");
+        }
+    }
+
+    async agregarTarea(payload = {}) {
+        try {
+            const { tarea, idUsuario } = payload;
+
+            if (!tarea || !String(tarea).trim()) {
+                alert("La descripción de la tarea es obligatoria.");
+                return;
+            }
+
+            const id = idUsuario || this.motor?.idUsuario || "casa";
+
+            console.log("[VistaInicio] Creando tarea", { idUsuario: id, tarea });
+
+            const resultado = await this.motor.enviarAccion("crearTarea", {
+                idUsuario: id,
+                tarea: String(tarea).trim()
+            });
+
+            // Actualizamos la lista con lo que devuelva el backend
+            // (si el backend devuelve la lista completa) o recargamos la vista actual
+            if (Array.isArray(resultado)) {
+                this.tareas = resultado;
+            } else if (resultado?.tareas) {
+                this.tareas = resultado.tareas;
+            } else {
+                // Si no devuelve lista, pedimos de nuevo según la vista actual
+                const vistaActual = this.tablaTareas?.vistaActual || "usuario";
+                await this.cambiarVistaTareas({
+                    vista: vistaActual,
+                    idUsuario: this.motor?.idUsuario
+                });
+                return;
+            }
+
+            this.tablaTareas.cargarTareas(this.tareas);
+        } catch (error) {
+            console.error("[VistaInicio] Error al crear tarea", error);
+            alert(error.message || "No se pudo crear la tarea");
+        }
+    }
+
+    async confirmarTareaEjecutada(tarea) {
+        try {
+            const idTarea = tarea?.idTarea || tarea?.id;
+            if (!idTarea) return;
+
+            console.log("[VistaInicio] Confirmando tarea ejecutada", idTarea);
+
+            const resultado = await this.motor.enviarAccion("cambiarEstadoTarea", {
+                idTarea,
+                nuevoEstado: "ejecutada"   // o el estado que uses
+            });
+
+            // Refrescamos la lista actual
+            const vistaActual = this.tablaTareas?.vistaActual || "usuario";
+            await this.cambiarVistaTareas({
+                vista: vistaActual,
+                idUsuario: this.motor?.idUsuario
+            });
+
+            // Si el modal de confirmación tiene método cerrar:
+            if (typeof this.modalConfirmacionTarea?.cerrar === "function") {
+                this.modalConfirmacionTarea.cerrar();
+            }
+        } catch (error) {
+            console.error("[VistaInicio] Error al confirmar tarea", error);
+            alert(error.message || "No se pudo actualizar la tarea");
         }
     }
 }
