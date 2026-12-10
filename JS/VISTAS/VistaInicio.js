@@ -286,8 +286,9 @@ async agregarTarea(payload = {}) {
 
         // Según el botón pulsado
         let id = null;
-        if (tipo==="usuario"){id = this.motor.idUsuario};
-            else{id="casa"};
+        if (tipo==="usuario"){
+            id = this.motor.idUsuario;
+        }else{id="casa"};
         
         console.log("[VistaInicio] Creando tarea", { idUsuario: id, tarea });
 
