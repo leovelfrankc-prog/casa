@@ -90,34 +90,37 @@ export class TablaListaTareas extends Tabla {
     // Normalización de tareas
     // ------------------------------------------------------------------
     _normalizarTarea(raw = {}) {
-        const idTarea = String(
-            raw.idTarea ?? raw.id_Tarea ?? raw.id ?? ""
-        ).trim();
+    const idTarea = String(
+        raw.idTarea ?? raw.id_Tarea ?? raw.id ?? ""
+    ).trim();
 
-        const descripcion = String(
-            raw.tarea ?? raw.descripcion ?? raw.nombre ?? raw.titulo ?? ""
-        ).trim();
+    const descripcion = String(
+        raw.tarea ?? raw.descripcion ?? raw.nombre ?? raw.titulo ?? ""
+    ).trim();
 
-        const asignadoRaw = String(
-            raw.idUsuario ?? raw.id_Usuario ?? raw.usuario ?? raw.asignado ?? ""
-        ).trim();
+    const asignadoRaw = String(
+        raw.idUsuario ?? raw.id_Usuario ?? raw.usuario ?? raw.asignado ?? ""
+    ).trim();
 
-        const tipoRaw = String(
-            raw.tipo ?? raw.ambito ?? raw.destino ?? ""
-        ).trim().toLowerCase();
+    const tipoRaw = String(
+        raw.tipo ?? raw.ambito ?? raw.destino ?? ""
+    ).trim().toLowerCase();
 
-        const esCasa =
-            asignadoRaw.toLowerCase() === "casa" || tipoRaw === "casa";
+    // Si el backend no envía idUsuario ni tipo, se trata como tarea común ("casa")
+    const esCasa =
+        (!asignadoRaw && !tipoRaw) ||
+        asignadoRaw.toLowerCase() === "casa" ||
+        tipoRaw === "casa";
 
-        return {
-            ...raw,
-            idTarea,
-            tarea: descripcion,
-            _asignadoLower: asignadoRaw.toLowerCase(),
-            _esCasa: esCasa
-        };
-    }
-
+    return {
+        ...raw,
+        idTarea,
+        tarea: descripcion,
+        idUsuario: asignadoRaw || "casa",
+        _asignadoLower: (asignadoRaw || "casa").toLowerCase(),
+        _esCasa: esCasa
+    };
+}
     // ------------------------------------------------------------------
     // API pública
     // ------------------------------------------------------------------
