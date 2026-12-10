@@ -14,15 +14,32 @@ export class TablaListaTareas extends Tabla {
         this.vistaActual = "usuario";          // "usuario" | "casa"
         this.idUsuarioActual = config.idUsuario || null;
         this.tipoTareaActual = "usuario";
+        this._controlesInsertados = false;
 
-        // ------------------------------------------------------------------
-        // Contenedor principal (controles + tabla)
-        // ------------------------------------------------------------------
-        this.wrapper = new Contenedor("div", {
-            className: "tabla-lista-tareas"
-        });
+        // Caption
+        this.elemento.classList.add("caption-top");
+        const caption = document.createElement("caption");
+        caption.textContent = config.titulo || "Lista de tareas";
+        caption.className = "fw-bold fs-5 text-dark";
+        this.elemento.insertBefore(caption, this.elemento.firstChild);
 
-        // Controles
+        this.establecerEncabezados([
+            "ID tarea",
+            "Tarea",
+            "Acciones"
+        ]);
+
+        // Controles (aún no se insertan en el DOM)
+        this._crearControles();
+
+        // Modal
+        this._crearModal();
+    }
+
+    // ------------------------------------------------------------------
+    // Controles
+    // ------------------------------------------------------------------
+    _crearControles() {
         this.controles = new Contenedor("div", {
             className: "d-flex flex-wrap gap-2 mb-3 align-items-center"
         });
@@ -55,47 +72,34 @@ export class TablaListaTareas extends Tabla {
             .agregar(this.btnToggleVista)
             .agregar(this.btnAgregarMiTarea)
             .agregar(this.btnAgregarTareaCasa);
+    }
 
-        // Caption de la tabla
-        this.elemento.classList.add("caption-top");
-        const caption = document.createElement("caption");
-        caption.textContent = config.titulo || "Lista de tareas";
-        caption.className = "fw-bold fs-5 text-dark";
-        this.elemento.insertBefore(caption, this.elemento.firstChild);
+    /**
+     * Inserta los botones justo encima de la tabla.
+     * Se llama la primera vez que hay parentNode (normalmente en cargarTareas).
+     */
+    _asegurarControlesEnDOM() {
+        if (this._controlesInsertados) return;
 
-        this.establecerEncabezados([
-            "ID tarea",
-            "Tarea",
-            "Acciones"
-        ]);
+        const tablaEl = this.elemento; // sigue siendo el <table>
+        if (!tablaEl || !tablaEl.parentNode) return;
 
-        // Armamos el wrapper: controles + tabla
-        this.wrapper
-            .agregar(this.controles)
-            .agregar(this);                 // "this" es la Tabla
-
-        // Modal
-        this._crearModal();
+        tablaEl.parentNode.insertBefore(this.controles.elemento, tablaEl);
+        this._controlesInsertados = true;
     }
 
     // ------------------------------------------------------------------
-    // Importante: cuando alguien pida el elemento de la tabla,
-    // devolvemos el wrapper completo
+    // API pública
     // ------------------------------------------------------------------
-    get elemento() {
-        // Si alguien accede a .elemento antes de que exista el wrapper
-        return this.wrapper ? this.wrapper.elemento : super.elemento;
+    setIdUsuario(idUsuario) {
+        this.idUsuarioActual = idUsuario || null;
+        return this;
     }
 
-    // Si tu clase base Tabla tiene un método para obtener el elemento real:
-    get tablaElemento() {
-        return super.elemento;
-    }
-
-    // ------------------------------------------------------------------
-    // Carga de datos
-    // ------------------------------------------------------------------
     cargarTareas(tareas = []) {
+        // Garantizamos que los botones estén visibles
+        this._asegurarControlesEnDOM();
+
         this._limpiarBotones();
 
         this.cargarDatos(
@@ -235,6 +239,10 @@ export class TablaListaTareas extends Tabla {
         [this.btnToggleVista, this.btnAgregarMiTarea, this.btnAgregarTareaCasa]
             .forEach(b => b?.destruir?.());
 
+        if (this.controles?.elemento?.parentNode) {
+            this.controles.elemento.remove();
+        }
+
         if (this.modal) {
             this.modal.cerrar();
             if (typeof this.modal.destruir === "function") {
@@ -243,9 +251,6 @@ export class TablaListaTareas extends Tabla {
                 this.modal.elemento?.remove();
             }
         }
-
-        // Eliminamos el wrapper completo
-        this.wrapper?.elemento?.remove();
 
         return super.destruir();
     }
