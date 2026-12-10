@@ -65,11 +65,9 @@ export class VistaInicio extends Vista {
             "tarea:agregar": (payload) =>
                 this.agregarTarea(payload),
 
-            // Actualización optimista (primer plano)
             "tarea:ejecutadaLocal": (payload) =>
                 this.tareaEjecutadaLocal(payload),
 
-            // Llamada al backend en segundo plano
             "tarea:ejecutar": (payload) =>
                 this.ejecutarTareaEnBack(payload),
 
@@ -116,7 +114,6 @@ export class VistaInicio extends Vista {
         this.tareas = normalizados.tareas;
         this.pagosPendientes = normalizados.pagosPendientes;
 
-        // Aseguramos idUsuario en la tabla de tareas
         if (this.tablaTareas && this.motor?.idUsuario) {
             this.tablaTareas.setIdUsuario(this.motor.idUsuario);
         }
@@ -140,10 +137,13 @@ export class VistaInicio extends Vista {
         if (this.tablaPendientes) {
             this.tablaPendientes.cargarFacturas(this.facturasPendientes);
         }
+
         if (this.tablaTareas && typeof this.tablaTareas.cargarTareas === "function") {
-            // Le pasamos TODAS las tareas; la tabla filtra según la vista actual
-            this.tablaTareas.cargarTareas(this.tareas);
+            // Siempre le pasamos el array completo que está en motor
+            const tareas = this.motor?.datosInicio?.tareas ?? this.tareas ?? [];
+            this.tablaTareas.cargarTareas(tareas);
         }
+
         if (this.tablaPagos && typeof this.tablaPagos.cargarPagos === "function") {
             this.tablaPagos.cargarPagos(this.pagosPendientes);
         }
@@ -251,41 +251,13 @@ export class VistaInicio extends Vista {
     // ------------------------------------------------------------------
 
     /**
-     * Cambio de vista (casa ↔ usuario).
-     * La tabla ya filtró en local; aquí podemos refrescar desde el back si se desea.
+     * Cambio de vista: SOLO local.
+     * La tabla ya cambió internamente de lista (tareasCasa / tareasUsuario).
+     * Aquí no llamamos a ninguna acción del backend.
      */
-    async cambiarVistaTareas({ vista, idUsuario } = {}) {
-        try {
-            const id = vista === "casa"
-                ? "casa"
-                : (idUsuario || this.motor?.idUsuario);
-
-            console.log("[VistaInicio] Cambiando vista de tareas →", id);
-
-            // Opcional: pedir datos frescos al backend
-            // Si prefieres solo filtrado local, puedes comentar este bloque.
-            const resultado = await this.motor.enviarAccion("obtenerTareasPendientes", {
-                idUsuario: id
-            });
-
-            const nuevasTareas = Array.isArray(resultado)
-                ? resultado
-                : (resultado?.tareas || []);
-
-            // Fusionamos o reemplazamos según tu estrategia.
-            // Aquí reemplazamos la lista completa que maneja el motor.
-            this.tareas = nuevasTareas;
-
-            if (this.motor?.datosInicio) {
-                this.motor.datosInicio.tareas = this.tareas;
-            }
-
-            // Re-cargamos en la tabla (ella vuelve a filtrar según vistaActual)
-            this.tablaTareas.cargarTareas(this.tareas);
-        } catch (error) {
-            console.error("[VistaInicio] Error al cambiar vista de tareas", error);
-            // No mostramos alert agresivo; el filtrado local ya se ve
-        }
+    cambiarVistaTareas({ vista } = {}) {
+        console.log("[VistaInicio] Vista de tareas cambiada a:", vista);
+        // No hacemos nada más. El filtrado ya lo resolvió TablaListaTareas.
     }
 
     /**
@@ -309,14 +281,13 @@ export class VistaInicio extends Vista {
                 tarea: String(tarea).trim()
             });
 
-            // El backend debería devolver la lista actualizada o la tarea creada
+            // Actualizamos la lista local según lo que devuelva el backend
             if (Array.isArray(resultado)) {
                 this.tareas = resultado;
             } else if (resultado?.tareas) {
                 this.tareas = resultado.tareas;
             } else if (resultado?.tarea || resultado?.idTarea) {
-                // Si solo devuelve la tarea nueva, la agregamos
-                this.tareas = [...this.tareas, resultado.tarea || resultado];
+                this.tareas = [...(this.tareas || []), resultado.tarea || resultado];
             }
 
             if (this.motor?.datosInicio) {
@@ -332,8 +303,6 @@ export class VistaInicio extends Vista {
 
     /**
      * Actualización optimista (primer plano)
-     * La tabla ya quitó la tarea de su lista local.
-     * Aquí mantenemos sincronizado el motor / caché de la vista.
      */
     tareaEjecutadaLocal({ idTarea } = {}) {
         if (!idTarea) return;
@@ -364,12 +333,10 @@ export class VistaInicio extends Vista {
                 idTarea: String(idTarea).trim()
             });
 
-            // Éxito: no hace falta hacer nada más (ya se actualizó en local)
             console.log("[VistaInicio] Tarea ejecutada correctamente en backend");
         } catch (error) {
             console.error("[VistaInicio] Error al ejecutar tarea en backend", error);
 
-            // Revertimos el cambio optimista
             if (typeof onError === "function") {
                 onError(error);
             } else {
