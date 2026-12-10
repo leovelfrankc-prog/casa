@@ -11,10 +11,11 @@ export class TablaListaTareas extends Tabla {
 
         this.bus = bus;
         this.botones = [];
-        this.vistaActual = "casa";                 // por defecto casa
+        this.vistaActual = "casa"; // por defecto casa
         this.idUsuarioActual = config.idUsuario || null;
         this.tipoTareaActual = "usuario";
         this._controlesInsertados = false;
+        this._ultimaListaRaw = [];
 
         // Las dos listas que usaremos para renderizar
         this.tareasCasa = [];
@@ -76,13 +77,45 @@ export class TablaListaTareas extends Tabla {
     }
 
     _asegurarControlesEnDOM() {
-        if (this._controlesInsertados) return;
-
         const tablaEl = this.elemento;
         if (!tablaEl || !tablaEl.parentNode) return;
 
-        tablaEl.parentNode.insertBefore(this.controles.elemento, tablaEl);
-        this._controlesInsertados = true;
+        if (!this._controlesInsertados || !this.controles.elemento.parentNode) {
+            tablaEl.parentNode.insertBefore(this.controles.elemento, tablaEl);
+            this._controlesInsertados = true;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Normalización de tareas
+    // ------------------------------------------------------------------
+    _normalizarTarea(raw = {}) {
+        const idTarea = String(
+            raw.idTarea ?? raw.id_Tarea ?? raw.id ?? ""
+        ).trim();
+
+        const descripcion = String(
+            raw.tarea ?? raw.descripcion ?? raw.nombre ?? raw.titulo ?? ""
+        ).trim();
+
+        const asignadoRaw = String(
+            raw.idUsuario ?? raw.id_Usuario ?? raw.usuario ?? raw.asignado ?? ""
+        ).trim();
+
+        const tipoRaw = String(
+            raw.tipo ?? raw.ambito ?? raw.destino ?? ""
+        ).trim().toLowerCase();
+
+        const esCasa =
+            asignadoRaw.toLowerCase() === "casa" || tipoRaw === "casa";
+
+        return {
+            ...raw,
+            idTarea,
+            tarea: descripcion,
+            _asignadoLower: asignadoRaw.toLowerCase(),
+            _esCasa: esCasa
+        };
     }
 
     // ------------------------------------------------------------------
@@ -90,39 +123,44 @@ export class TablaListaTareas extends Tabla {
     // ------------------------------------------------------------------
     setIdUsuario(idUsuario) {
         this.idUsuarioActual = idUsuario || null;
+        if (this._ultimaListaRaw.length) {
+            this._recalcularListas(this._ultimaListaRaw);
+            this._renderizarVistaActual();
+        }
         return this;
+    }
+
+    _recalcularListas(todasLasTareas = []) {
+        const lista = (Array.isArray(todasLasTareas) ? todasLasTareas : [])
+            .map(t => this._normalizarTarea(t));
+
+        const idUsuario = String(this.idUsuarioActual ?? "").trim().toLowerCase();
+
+        // Tareas comunes de la casa
+        this.tareasCasa = lista.filter(t => t._esCasa);
+
+        // Tareas propias del usuario + tareas de casa
+        this.tareasUsuario = lista.filter(t => {
+            if (t._esCasa) return true;
+            return Boolean(idUsuario) && t._asignadoLower === idUsuario;
+        });
     }
 
     /**
      * Punto de entrada principal.
-     * Recibe TODAS las tareas de motor.datosInicio.tareas
-     * y construye las dos listas internas.
+     * Recibe TODAS las tareas y construye las dos listas internas.
      */
     cargarTareas(todasLasTareas = []) {
+        this._ultimaListaRaw = Array.isArray(todasLasTareas) ? [...todasLasTareas] : [];
+        this._recalcularListas(this._ultimaListaRaw);
         this._asegurarControlesEnDOM();
-
-        const lista = Array.isArray(todasLasTareas) ? todasLasTareas : [];
-
-        const idUsuario = String(this.idUsuarioActual ?? "").trim().toLowerCase();
-
-        // ----- Construimos las dos listas -----
-        this.tareasCasa = lista.filter(t => {
-            const asignado = String(t.idUsuario ?? t.id_Usuario ?? "").trim().toLowerCase();
-            return asignado === "casa";
-        });
-
-        this.tareasUsuario = lista.filter(t => {
-            const asignado = String(t.idUsuario ?? t.id_Usuario ?? "").trim().toLowerCase();
-            // Tareas propias del usuario + las de casa (comunes)
-            return asignado === idUsuario || asignado === "casa";
-        });
-
-        // Renderizamos según la vista actual
         this._renderizarVistaActual();
         return this;
     }
 
     _renderizarVistaActual() {
+        this._asegurarControlesEnDOM();
+
         const tareasAMostrar = this.vistaActual === "casa"
             ? this.tareasCasa
             : this.tareasUsuario;
@@ -160,7 +198,6 @@ export class TablaListaTareas extends Tabla {
 
         this._renderizarVistaActual();
 
-        // Avisamos por si VistaInicio quiere hacer algo extra
         this.bus?.emit("tareas:cambiarVista", {
             vista: this.vistaActual,
             idUsuario: this.vistaActual === "usuario" ? this.idUsuarioActual : "casa"
@@ -174,33 +211,32 @@ export class TablaListaTareas extends Tabla {
         const idTarea = String(tarea?.idTarea ?? "").trim();
         if (!idTarea) return;
 
-        // Backup por si hay que revertir
         const backupCasa = [...this.tareasCasa];
         const backupUsuario = [...this.tareasUsuario];
+        const backupRaw = [...this._ultimaListaRaw];
 
-        // Quitamos de ambas listas
-        this.tareasCasa = this.tareasCasa.filter(t =>
-            String(t.idTarea ?? "").trim() !== idTarea
+        this.tareasCasa = this.tareasCasa.filter(
+            t => String(t.idTarea ?? "").trim() !== idTarea
         );
-        this.tareasUsuario = this.tareasUsuario.filter(t =>
-            String(t.idTarea ?? "").trim() !== idTarea
+        this.tareasUsuario = this.tareasUsuario.filter(
+            t => String(t.idTarea ?? "").trim() !== idTarea
+        );
+        this._ultimaListaRaw = this._ultimaListaRaw.filter(
+            t => String(t.idTarea ?? t.id_Tarea ?? t.id ?? "").trim() !== idTarea
         );
 
-        // Re-render inmediato
         this._renderizarVistaActual();
 
-        // Actualización local en motor/vista
         this.bus?.emit("tarea:ejecutadaLocal", { idTarea, tarea });
 
-        // Llamada al backend en segundo plano
         this.bus?.emit("tarea:ejecutar", {
             idTarea,
             tarea,
             onError: (error) => {
                 console.error("[TablaListaTareas] Error al ejecutar", error);
-                // Revertir
                 this.tareasCasa = backupCasa;
                 this.tareasUsuario = backupUsuario;
+                this._ultimaListaRaw = backupRaw;
                 this._renderizarVistaActual();
                 alert(error?.message || "No se pudo ejecutar la tarea");
             }
