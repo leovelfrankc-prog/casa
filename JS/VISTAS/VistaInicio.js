@@ -277,20 +277,19 @@ export class VistaInicio extends Vista {
      */
     async agregarTarea(payload = {}) {
         try {
-            const { tarea, idUsuario, tipo } = payload;
+            const { tarea, idUsuario } = payload;
 
             if (!tarea || !String(tarea).trim()) {
                 alert("La descripción de la tarea es obligatoria.");
                 return;
             }
 
-            const id = idUsuario || (tipo === "casa" ? "casa" : this.motor?.idUsuario) || "casa";
+            const id = idUsuario  || "casa";
 
             console.log("[VistaInicio] Creando tarea", { idUsuario: id, tarea });
 
             const resultado = await this.motor.enviarAccion("crearTarea", {
                 idUsuario: id,
-                tipo: tipo || (id === "casa" ? "casa" : "usuario"),
                 tarea: String(tarea).trim()
             });
 
