@@ -293,15 +293,16 @@ async agregarTarea(payload = {}) {
             return;
         }
 
-        // Prioridad: lo que manda la tabla (vista activa)
-        let idUsuario = String(payload.idUsuario ?? "").trim();
+        // Regla clara:
+        // - tipo/vista "casa"  → "casa"
+        // - resto             → motor.idUsuario
+        const esCasa =
+            payload.tipo === "casa" ||
+            String(payload.idUsuario ?? "").trim().toLowerCase() === "casa";
 
-        // Fallback por si acaso
-        if (!idUsuario) {
-            idUsuario = (payload.tipo === "usuario")
-                ? String(this.motor?.idUsuario ?? "").trim()
-                : "casa";
-        }
+        const idUsuario = esCasa
+            ? "casa"
+            : String(this.motor?.idUsuario ?? "").trim();
 
         if (!idUsuario) {
             alert("No se pudo determinar el usuario de la tarea.");
@@ -309,36 +310,32 @@ async agregarTarea(payload = {}) {
         }
 
         const idTemporal = `TAR-TEMP-${Date.now()}`;
-
         const nuevaTarea = {
             idTarea: idTemporal,
-            idUsuario,          // "casa" o id real del usuario
+            idUsuario,
             tarea: descripcion,
             estado: "pendiente",
-            tipo: idUsuario === "casa" ? "casa" : "usuario"
+            tipo: esCasa ? "casa" : "usuario"
         };
 
         const backupTareas = [...(this.tareas || [])];
-
-        // ----- Primer plano -----
         this.tareas = [...backupTareas, nuevaTarea];
 
         if (this.motor?.datosInicio) {
             this.motor.datosInicio.tareas = this.tareas;
         }
 
-        // Importante: mismo array que usa el motor + forzar idUsuario en la tabla
+        // Clave: setIdUsuario ANTES de cargarTareas
         if (this.tablaTareas) {
-            if (this.motor?.idUsuario) {
-                this.tablaTareas.setIdUsuario(this.motor.idUsuario);
+            const idMotor = String(this.motor?.idUsuario ?? "").trim();
+            if (idMotor) {
+                this.tablaTareas.setIdUsuario(idMotor);
             }
-            // Pasamos una copia nueva para que la tabla no dependa de referencias viejas
             this.tablaTareas.cargarTareas([...this.tareas]);
         }
 
-        console.log("[VistaInicio] Tarea agregada localmente:", nuevaTarea);
+        console.log("[VistaInicio] Tarea local:", nuevaTarea);
 
-        // ----- Segundo plano -----
         try {
             const resultado = await this.motor.enviarAccion("crearTarea", {
                 idUsuario,
@@ -355,20 +352,19 @@ async agregarTarea(payload = {}) {
                     String(t.idTarea) === idTemporal ? { ...tareaReal } : t
                 );
             }
-            // Si el back no devuelve nada útil, dejamos la optimista
 
             if (this.motor?.datosInicio) {
                 this.motor.datosInicio.tareas = this.tareas;
             }
 
             if (this.tablaTareas) {
+                if (this.motor?.idUsuario) {
+                    this.tablaTareas.setIdUsuario(this.motor.idUsuario);
+                }
                 this.tablaTareas.cargarTareas([...this.tareas]);
             }
-
-            console.log("[VistaInicio] Tarea creada en backend");
         } catch (errorBack) {
-            console.error("[VistaInicio] Error backend al crear tarea", errorBack);
-
+            console.error("[VistaInicio] Error backend:", errorBack);
             this.tareas = backupTareas;
             if (this.motor?.datosInicio) {
                 this.motor.datosInicio.tareas = this.tareas;
@@ -376,7 +372,6 @@ async agregarTarea(payload = {}) {
             if (this.tablaTareas) {
                 this.tablaTareas.cargarTareas([...this.tareas]);
             }
-
             alert(errorBack?.message || "No se pudo crear la tarea. Se restauró la lista.");
         }
     } catch (error) {
