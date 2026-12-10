@@ -89,7 +89,7 @@ export class TablaListaTareas extends Tabla {
     // ------------------------------------------------------------------
     // Normalización de tareas
     // ------------------------------------------------------------------
-    _normalizarTarea(raw = {}) {
+_normalizarTarea(raw = {}) {
     const idTarea = String(
         raw.idTarea ?? raw.id_Tarea ?? raw.id ?? ""
     ).trim();
@@ -106,18 +106,15 @@ export class TablaListaTareas extends Tabla {
         raw.tipo ?? raw.ambito ?? raw.destino ?? ""
     ).trim().toLowerCase();
 
-    // Si el backend no envía idUsuario ni tipo, se trata como tarea común ("casa")
     const esCasa =
-        (!asignadoRaw && !tipoRaw) ||
-        asignadoRaw.toLowerCase() === "casa" ||
-        tipoRaw === "casa";
+        asignadoRaw.toLowerCase() === "casa" || tipoRaw === "casa";
 
     return {
         ...raw,
         idTarea,
         tarea: descripcion,
-        idUsuario: asignadoRaw || "casa",
-        _asignadoLower: (asignadoRaw || "casa").toLowerCase(),
+        idUsuario: asignadoRaw || (esCasa ? "casa" : ""),
+        _asignadoLower: asignadoRaw.toLowerCase(),
         _esCasa: esCasa
     };
 }
@@ -133,22 +130,20 @@ export class TablaListaTareas extends Tabla {
         return this;
     }
 
-    _recalcularListas(todasLasTareas = []) {
-        const lista = (Array.isArray(todasLasTareas) ? todasLasTareas : [])
-            .map(t => this._normalizarTarea(t));
+_recalcularListas(todasLasTareas = []) {
+    const lista = (Array.isArray(todasLasTareas) ? todasLasTareas : [])
+        .map(t => this._normalizarTarea(t));
 
-        const idUsuario = String(this.idUsuarioActual ?? "").trim().toLowerCase();
+    const idUsuario = String(this.idUsuarioActual ?? "").trim().toLowerCase();
 
-        // Tareas comunes de la casa
-        this.tareasCasa = lista.filter(t => t._esCasa);
+    // Solo tareas comunes de la casa
+    this.tareasCasa = lista.filter(t => t._esCasa);
 
-        // Tareas propias del usuario + tareas de casa
-        this.tareasUsuario = lista.filter(t => {
-            if (t._esCasa) return true;
-            return Boolean(idUsuario) && t._asignadoLower === idUsuario;
-        });
-    }
-
+    // Solo tareas asignadas al usuario actual (excluyendo las de "casa")
+    this.tareasUsuario = lista.filter(
+        t => !t._esCasa && Boolean(idUsuario) && t._asignadoLower === idUsuario
+    );
+}
     /**
      * Punto de entrada principal.
      * Recibe TODAS las tareas y construye las dos listas internas.
