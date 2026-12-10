@@ -275,54 +275,56 @@ export class VistaInicio extends Vista {
     /**
      * Alta de nueva tarea
      */
-    async agregarTarea(payload = {}) {
-        try {
-            const { tarea, idUsuario,tipo } = payload;
+async agregarTarea(payload = {}) {
+    try {
+        const { tarea, tipo } = payload;
 
-            if (!tarea || !String(tarea).trim()) {
-                alert("La descripción de la tarea es obligatoria.");
-                return;
-            }
-
-            const id = tipo  || "casa";
-
-            console.log("[VistaInicio] Creando tarea", { idUsuario: id, tarea });
-
-            const resultado = await this.motor.enviarAccion("crearTarea", {
-                idUsuario: id,
-                tarea: String(tarea).trim()
-            });
-
-            if (Array.isArray(resultado)) {
-                this.tareas = resultado;
-            } else if (Array.isArray(resultado?.tareas)) {
-                this.tareas = resultado.tareas;
-            } else {
-                const nuevaTarea = resultado?.tarea || (resultado?.idTarea ? resultado : {
-                    idTarea: resultado?.id || `TAR-${Date.now()}`,
-                    idUsuario: id,
-                    tarea: String(tarea).trim(),
-                    estado: "pendiente"
-                });
-                this.tareas = [...(this.tareas || []), nuevaTarea];
-            }
-
-            if (this.motor?.datosInicio) {
-                this.motor.datosInicio.tareas = this.tareas;
-            }
-
-            if (this.tablaTareas) {
-                if (this.motor?.idUsuario) {
-                    this.tablaTareas.setIdUsuario(this.motor.idUsuario);
-                }
-                this.tablaTareas.cargarTareas(this.tareas);
-            }
-        } catch (error) {
-            console.error("[VistaInicio] Error al crear tarea", error);
-            alert(error.message || "No se pudo crear la tarea");
+        if (!tarea || !String(tarea).trim()) {
+            alert("La descripción de la tarea es obligatoria.");
+            return;
         }
-    }
 
+        // Según el botón pulsado
+        const id = (tipo === "usuario")
+            ? this.motor.idUsuario          // ← normalmente es idUsuario, no id
+            : "casa";
+
+        console.log("[VistaInicio] Creando tarea", { idUsuario: id, tarea });
+
+        const resultado = await this.motor.enviarAccion("crearTarea", {
+            idUsuario: id,
+            tarea: String(tarea).trim()
+        });
+
+        if (Array.isArray(resultado)) {
+            this.tareas = resultado;
+        } else if (Array.isArray(resultado?.tareas)) {
+            this.tareas = resultado.tareas;
+        } else {
+            const nuevaTarea = resultado?.tarea || (resultado?.idTarea ? resultado : {
+                idTarea: resultado?.id || `TAR-${Date.now()}`,
+                idUsuario: id,
+                tarea: String(tarea).trim(),
+                estado: "pendiente"
+            });
+            this.tareas = [...(this.tareas || []), nuevaTarea];
+        }
+
+        if (this.motor?.datosInicio) {
+            this.motor.datosInicio.tareas = this.tareas;
+        }
+
+        if (this.tablaTareas) {
+            if (this.motor?.idUsuario) {
+                this.tablaTareas.setIdUsuario(this.motor.idUsuario);
+            }
+            this.tablaTareas.cargarTareas(this.tareas);
+        }
+    } catch (error) {
+        console.error("[VistaInicio] Error al crear tarea", error);
+        alert(error.message || "No se pudo crear la tarea");
+    }
+}
     /**
      * Actualización optimista (primer plano)
      */
