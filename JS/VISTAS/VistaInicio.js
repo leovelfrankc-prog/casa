@@ -106,6 +106,27 @@ export class VistaInicio extends Vista {
         };
     }
 
+    _sincronizarTareas(listaTareas) {
+        this.tareas = Array.isArray(listaTareas) ? [...listaTareas] : [];
+
+        if (this.motor) {
+            this.motor.datosInicio = {
+                ...(this.motor.datosInicio || {}),
+                tareas: this.tareas
+            };
+        }
+
+        if (this.tablaTareas) {
+            const idMotor = String(this.motor?.idUsuario ?? "").trim();
+            if (idMotor) {
+                this.tablaTareas.setIdUsuario(idMotor);
+            }
+            if (typeof this.tablaTareas.cargarTareas === "function") {
+                this.tablaTareas.cargarTareas([...this.tareas]);
+            }
+        }
+    }
+
     aplicarDatosInicio(datos = {}) {
         const normalizados = this._normalizarDatos(datos);
 
@@ -273,112 +294,86 @@ export class VistaInicio extends Vista {
     }
 
     /**
-     * Alta de nueva tarea
+     * Alta de nueva tarea (optimista)
+     * payload: { tarea, idUsuario, tipo }
      */
-/**
- * Alta de nueva tarea (optimista)
- * - Primer plano: se agrega a la lista y se re-pinta la tabla
- * - Segundo plano: se llama a crearTarea en el backend
- */
-/**
- * Alta de tarea (optimista)
- * payload: { tarea, idUsuario, tipo }
- * - idUsuario ya viene de la vista activa de la tabla ("casa" | id del usuario)
- */
-async agregarTarea(payload = {}) {
-    try {
-        const descripcion = String(payload.tarea ?? "").trim();
-        if (!descripcion) {
-            alert("La descripción de la tarea es obligatoria.");
-            return;
-        }
-
-        // Regla clara:
-        // - tipo/vista "casa"  → "casa"
-        // - resto             → motor.idUsuario
-        const esCasa =
-            payload.tipo === "casa" ||
-            String(payload.idUsuario ?? "").trim().toLowerCase() === "casa";
-
-        const idUsuario = esCasa
-            ? "casa"
-            : String(this.motor?.idUsuario ?? "").trim();
-
-        if (!idUsuario) {
-            alert("No se pudo determinar el usuario de la tarea.");
-            return;
-        }
-
-        const idTemporal = `TAR-TEMP-${Date.now()}`;
-        const nuevaTarea = {
-            idTarea: idTemporal,
-            idUsuario,
-            tarea: descripcion,
-            estado: "pendiente",
-            tipo: esCasa ? "casa" : "usuario"
-        };
-
-        const backupTareas = [...(this.tareas || [])];
-        this.tareas = [...backupTareas, nuevaTarea];
-
-        if (this.motor?.datosInicio) {
-            this.motor.datosInicio.tareas = this.tareas;
-        }
-
-        // Clave: setIdUsuario ANTES de cargarTareas
-        if (this.tablaTareas) {
-            const idMotor = String(this.motor?.idUsuario ?? "").trim();
-            if (idMotor) {
-                this.tablaTareas.setIdUsuario(idMotor);
-            }
-            this.tablaTareas.cargarTareas([...this.tareas]);
-        }
-
-        console.log("[VistaInicio] Tarea local:", nuevaTarea);
-
+    async agregarTarea(payload = {}) {
         try {
-            const resultado = await this.motor.enviarAccion("crearTarea", {
+            const descripcion = String(payload.tarea ?? "").trim();
+            if (!descripcion) {
+                alert("La descripción de la tarea es obligatoria.");
+                return;
+            }
+
+            const esCasa =
+                payload.tipo === "casa" ||
+                String(payload.idUsuario ?? "").trim().toLowerCase() === "casa";
+
+            const idUsuario = esCasa
+                ? "casa"
+                : String(this.motor?.idUsuario ?? "").trim();
+
+            if (!idUsuario) {
+                alert("No se pudo determinar el usuario de la tarea.");
+                return;
+            }
+
+            const idTemporal = `TAR-TEMP-${Date.now()}`;
+            const nuevaTarea = {
+                idTarea: idTemporal,
                 idUsuario,
-                tarea: descripcion
-            });
+                tarea: descripcion,
+                estado: "pendiente",
+                tipo: esCasa ? "casa" : "usuario"
+            };
 
-            if (Array.isArray(resultado)) {
-                this.tareas = resultado;
-            } else if (Array.isArray(resultado?.tareas)) {
-                this.tareas = resultado.tareas;
-            } else if (resultado?.tarea || resultado?.idTarea) {
-                const tareaReal = resultado.tarea || resultado;
-                this.tareas = this.tareas.map(t =>
-                    String(t.idTarea) === idTemporal ? { ...tareaReal } : t
-                );
-            }
+            const backupTareas = [...(this.tareas || [])];
+            this._sincronizarTareas([...backupTareas, nuevaTarea]);
 
-            if (this.motor?.datosInicio) {
-                this.motor.datosInicio.tareas = this.tareas;
-            }
+            console.log("[VistaInicio] Tarea local:", nuevaTarea);
 
-            if (this.tablaTareas) {
-                if (this.motor?.idUsuario) {
-                    this.tablaTareas.setIdUsuario(this.motor.idUsuario);
+            try {
+                const resultado = await this.motor.enviarAccion("crearTarea", {
+                    idUsuario,
+                    tipo: esCasa ? "casa" : "usuario",
+                    tarea: descripcion
+                });
+
+                if (Array.isArray(resultado)) {
+                    this._sincronizarTareas(resultado);
+                } else if (Array.isArray(resultado?.tareas)) {
+                    this._sincronizarTareas(resultado.tareas);
+                } else if (resultado && (resultado.tarea || resultado.idTarea || resultado.id_Tarea || resultado.id)) {
+                    const rawBackend = resultado.tarea || resultado;
+                    const idReal = String(
+                        rawBackend.idTarea ?? rawBackend.id_Tarea ?? rawBackend.id ?? idTemporal
+                    ).trim();
+                    const tareaReal = {
+                        ...nuevaTarea,
+                        ...rawBackend,
+                        idTarea: idReal,
+                        idUsuario: String(rawBackend.idUsuario ?? rawBackend.id_Usuario ?? idUsuario).trim(),
+                        tarea: String(rawBackend.tarea ?? rawBackend.descripcion ?? descripcion).trim()
+                    };
+
+                    const actualizadas = this.tareas.map(t => {
+                        const idActual = String(t.idTarea ?? t.id_Tarea ?? t.id ?? "").trim();
+                        return idActual === idTemporal ? tareaReal : t;
+                    });
+
+                    this._sincronizarTareas(actualizadas);
                 }
-                this.tablaTareas.cargarTareas([...this.tareas]);
+            } catch (errorBack) {
+                console.error("[VistaInicio] Error backend:", errorBack);
+                this._sincronizarTareas(backupTareas);
+                alert(errorBack?.message || "No se pudo crear la tarea. Se restauró la lista.");
             }
-        } catch (errorBack) {
-            console.error("[VistaInicio] Error backend:", errorBack);
-            this.tareas = backupTareas;
-            if (this.motor?.datosInicio) {
-                this.motor.datosInicio.tareas = this.tareas;
-            }
-            if (this.tablaTareas) {
-                this.tablaTareas.cargarTareas([...this.tareas]);
-            }
-            alert(errorBack?.message || "No se pudo crear la tarea. Se restauró la lista.");
+        } catch (error) {
+            console.error("[VistaInicio] Error al agregar tarea", error);
+            alert(error.message || "No se pudo crear la tarea");
         }
-    } catch (error) {
-        console.error("[VistaInicio] Error al agregar tarea", error);
-        alert(error.message || "No se pudo crear la tarea");
     }
-}
+
     /**
      * Actualización optimista (primer plano)
      */
@@ -386,11 +381,11 @@ async agregarTarea(payload = {}) {
         if (!idTarea) return;
 
         const id = String(idTarea).trim();
-
-        this.tareas = (this.tareas || []).filter(t =>
+        const filtradas = (this.tareas || []).filter(t =>
             String(t.idTarea ?? t.id_Tarea ?? t.id ?? "").trim() !== id
         );
 
+        this.tareas = filtradas;
         if (this.motor?.datosInicio) {
             this.motor.datosInicio.tareas = this.tareas;
         }
@@ -401,19 +396,30 @@ async agregarTarea(payload = {}) {
     /**
      * Llamada al backend en segundo plano
      */
-    async ejecutarTareaEnBack({ idTarea, onError } = {}) {
+    async ejecutarTareaEnBack({ idTarea, tarea, onError } = {}) {
         if (!idTarea) return;
 
+        const id = String(idTarea).trim();
+
         try {
-            console.log("[VistaInicio] Ejecutando tarea en backend:", idTarea);
+            console.log("[VistaInicio] Ejecutando tarea en backend:", id);
 
             await this.motor.enviarAccion("ejecutartarea", {
-                idTarea: String(idTarea).trim()
+                idTarea: id
             });
 
             console.log("[VistaInicio] Tarea ejecutada correctamente en backend");
         } catch (error) {
             console.error("[VistaInicio] Error al ejecutar tarea en backend", error);
+
+            if (tarea) {
+                const yaExiste = (this.tareas || []).some(t =>
+                    String(t.idTarea ?? t.id_Tarea ?? t.id ?? "").trim() === id
+                );
+                if (!yaExiste) {
+                    this._sincronizarTareas([...(this.tareas || []), tarea]);
+                }
+            }
 
             if (typeof onError === "function") {
                 onError(error);
