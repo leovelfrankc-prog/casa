@@ -285,10 +285,10 @@ async agregarTarea(payload = {}) {
         }
 
         // Según el botón pulsado
-        const id = (tipo === "usuario")
-            ? this.motor.idUsuario          // ← normalmente es idUsuario, no id
-            : "casa";
-
+        let id = null;
+        if (tipo==="usuario"){id = this.motor.idUsuario};
+            else{id="casa"};
+        
         console.log("[VistaInicio] Creando tarea", { idUsuario: id, tarea });
 
         const resultado = await this.motor.enviarAccion("crearTarea", {
