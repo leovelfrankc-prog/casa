@@ -296,30 +296,35 @@ export class TablaListaTareas extends Tabla {
     }
 
     _guardarTarea() {
-        const descripcion = this.inputDesc.elemento.value.trim();
+    const descripcion = this.inputDesc.elemento.value.trim();
 
-        if (!descripcion) {
-            this.inputDesc.elemento.classList.add("is-invalid");
-            return;
-        }
-
-        this.inputDesc.elemento.classList.remove("is-invalid");
-
-        // El id sale de la vista activa
-        const idUsuario = this.vistaActual === "casa"
-            ? "casa"
-            : this.idUsuarioActual;
-
-        const payload = {
-            tarea: descripcion,
-            idUsuario,
-            tipo: this.vistaActual   // "casa" | "usuario" (por si el back lo usa)
-        };
-
-        this.bus?.emit("tarea:agregar", payload);
-        this.modal.cerrar();
+    if (!descripcion) {
+        this.inputDesc.elemento.classList.add("is-invalid");
+        return;
     }
 
+    this.inputDesc.elemento.classList.remove("is-invalid");
+
+    let idUsuario;
+    if (this.vistaActual === "casa") {
+        idUsuario = "casa";
+    } else {
+        idUsuario = String(this.idUsuarioActual ?? "").trim();
+        if (!idUsuario) {
+            alert("No hay usuario identificado. No se puede crear la tarea personal.");
+            return;
+        }
+    }
+
+    const payload = {
+        tarea: descripcion,
+        idUsuario,
+        tipo: this.vistaActual
+    };
+
+    this.bus?.emit("tarea:agregar", payload);
+    this.modal.cerrar();
+}
     // ------------------------------------------------------------------
     // Limpieza
     // ------------------------------------------------------------------
