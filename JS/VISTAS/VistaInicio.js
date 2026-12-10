@@ -277,14 +277,14 @@ export class VistaInicio extends Vista {
      */
     async agregarTarea(payload = {}) {
         try {
-            const { tarea, idUsuario } = payload;
+            const { tarea, idUsuario,tipo } = payload;
 
             if (!tarea || !String(tarea).trim()) {
                 alert("La descripción de la tarea es obligatoria.");
                 return;
             }
 
-            const id = idUsuario  || "casa";
+            const id = tipo  || "casa";
 
             console.log("[VistaInicio] Creando tarea", { idUsuario: id, tarea });
 
