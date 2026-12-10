@@ -280,102 +280,105 @@ export class VistaInicio extends Vista {
  * - Primer plano: se agrega a la lista y se re-pinta la tabla
  * - Segundo plano: se llama a crearTarea en el backend
  */
+/**
+ * Alta de tarea (optimista)
+ * payload: { tarea, idUsuario, tipo }
+ * - idUsuario ya viene de la vista activa de la tabla ("casa" | id del usuario)
+ */
 async agregarTarea(payload = {}) {
     try {
-        const { tarea, tipo } = payload;
-
-        if (!tarea || !String(tarea).trim()) {
+        const descripcion = String(payload.tarea ?? "").trim();
+        if (!descripcion) {
             alert("La descripción de la tarea es obligatoria.");
             return;
         }
 
-        const descripcion = String(tarea).trim();
+        // Prioridad: lo que manda la tabla (vista activa)
+        let idUsuario = String(payload.idUsuario ?? "").trim();
 
-        // idUsuario según el botón
-        const idUsuario = (tipo === "usuario")
-            ? this.motor?.idUsuario
-            : "casa";
+        // Fallback por si acaso
+        if (!idUsuario) {
+            idUsuario = (payload.tipo === "usuario")
+                ? String(this.motor?.idUsuario ?? "").trim()
+                : "casa";
+        }
 
         if (!idUsuario) {
             alert("No se pudo determinar el usuario de la tarea.");
             return;
         }
 
-        // ----- Primer plano: actualización optimista -----
         const idTemporal = `TAR-TEMP-${Date.now()}`;
 
         const nuevaTarea = {
             idTarea: idTemporal,
-            idUsuario,
+            idUsuario,          // "casa" o id real del usuario
             tarea: descripcion,
-            estado: "pendiente"
+            estado: "pendiente",
+            tipo: idUsuario === "casa" ? "casa" : "usuario"
         };
 
-        // Backup por si hay que revertir
         const backupTareas = [...(this.tareas || [])];
 
+        // ----- Primer plano -----
         this.tareas = [...backupTareas, nuevaTarea];
 
         if (this.motor?.datosInicio) {
             this.motor.datosInicio.tareas = this.tareas;
         }
 
-        // Re-pintar inmediatamente
+        // Importante: mismo array que usa el motor + forzar idUsuario en la tabla
         if (this.tablaTareas) {
             if (this.motor?.idUsuario) {
                 this.tablaTareas.setIdUsuario(this.motor.idUsuario);
             }
-            this.tablaTareas.cargarTareas(this.tareas);
+            // Pasamos una copia nueva para que la tabla no dependa de referencias viejas
+            this.tablaTareas.cargarTareas([...this.tareas]);
         }
 
-        console.log("[VistaInicio] Tarea agregada localmente (optimista):", nuevaTarea);
+        console.log("[VistaInicio] Tarea agregada localmente:", nuevaTarea);
 
-        // ----- Segundo plano: llamada al backend -----
+        // ----- Segundo plano -----
         try {
             const resultado = await this.motor.enviarAccion("crearTarea", {
                 idUsuario,
                 tarea: descripcion
             });
 
-            // Si el backend devuelve la lista completa o la tarea real, la usamos
             if (Array.isArray(resultado)) {
                 this.tareas = resultado;
             } else if (Array.isArray(resultado?.tareas)) {
                 this.tareas = resultado.tareas;
             } else if (resultado?.tarea || resultado?.idTarea) {
-                // Reemplazamos la temporal por la real
                 const tareaReal = resultado.tarea || resultado;
                 this.tareas = this.tareas.map(t =>
                     String(t.idTarea) === idTemporal ? { ...tareaReal } : t
                 );
             }
+            // Si el back no devuelve nada útil, dejamos la optimista
 
             if (this.motor?.datosInicio) {
                 this.motor.datosInicio.tareas = this.tareas;
             }
 
-            // Re-pintar con los datos definitivos del backend
             if (this.tablaTareas) {
-                this.tablaTareas.cargarTareas(this.tareas);
+                this.tablaTareas.cargarTareas([...this.tareas]);
             }
 
-            console.log("[VistaInicio] Tarea creada correctamente en backend");
-
+            console.log("[VistaInicio] Tarea creada en backend");
         } catch (errorBack) {
-            console.error("[VistaInicio] Error al crear tarea en backend", errorBack);
+            console.error("[VistaInicio] Error backend al crear tarea", errorBack);
 
-            // Revertir cambio optimista
             this.tareas = backupTareas;
             if (this.motor?.datosInicio) {
                 this.motor.datosInicio.tareas = this.tareas;
             }
             if (this.tablaTareas) {
-                this.tablaTareas.cargarTareas(this.tareas);
+                this.tablaTareas.cargarTareas([...this.tareas]);
             }
 
             alert(errorBack?.message || "No se pudo crear la tarea. Se restauró la lista.");
         }
-
     } catch (error) {
         console.error("[VistaInicio] Error al agregar tarea", error);
         alert(error.message || "No se pudo crear la tarea");
