@@ -11,13 +11,14 @@ export class TablaListaTareas extends Tabla {
 
         this.bus = bus;
         this.botones = [];
-        this.vistaActual = "casa";                 // ← por defecto casa
+        this.vistaActual = "casa";                 // por defecto casa
         this.idUsuarioActual = config.idUsuario || null;
         this.tipoTareaActual = "usuario";
         this._controlesInsertados = false;
 
-        // Todas las tareas que conoce esta tabla (vienen del motor)
-        this._todasLasTareas = [];
+        // Las dos listas que usaremos para renderizar
+        this.tareasCasa = [];
+        this.tareasUsuario = [];
 
         // Caption
         this.elemento.classList.add("caption-top");
@@ -44,7 +45,6 @@ export class TablaListaTareas extends Tabla {
             className: "d-flex flex-wrap gap-2 mb-3 align-items-center"
         });
 
-        // Como empezamos en "casa", el botón invita a ver las del usuario
         this.btnToggleVista = new Boton({
             texto: "Ver mis tareas",
             className: "btn btn-sm btn-outline-primary",
@@ -94,28 +94,47 @@ export class TablaListaTareas extends Tabla {
     }
 
     /**
-     * Recibe TODAS las tareas del motor y muestra según la vista actual.
+     * Punto de entrada principal.
+     * Recibe TODAS las tareas de motor.datosInicio.tareas
+     * y construye las dos listas internas.
      */
-    cargarTareas(tareas = []) {
+    cargarTareas(todasLasTareas = []) {
         this._asegurarControlesEnDOM();
-        this._todasLasTareas = Array.isArray(tareas) ? [...tareas] : [];
+
+        const lista = Array.isArray(todasLasTareas) ? todasLasTareas : [];
+
+        const idUsuario = String(this.idUsuarioActual ?? "").trim().toLowerCase();
+
+        // ----- Construimos las dos listas -----
+        this.tareasCasa = lista.filter(t => {
+            const asignado = String(t.idUsuario ?? t.id_Usuario ?? "").trim().toLowerCase();
+            return asignado === "casa";
+        });
+
+        this.tareasUsuario = lista.filter(t => {
+            const asignado = String(t.idUsuario ?? t.id_Usuario ?? "").trim().toLowerCase();
+            // Tareas propias del usuario + las de casa (comunes)
+            return asignado === idUsuario || asignado === "casa";
+        });
+
+        // Renderizamos según la vista actual
         this._renderizarVistaActual();
         return this;
     }
 
-    /**
-     * Filtra y pinta según this.vistaActual
-     */
     _renderizarVistaActual() {
-        const tareasFiltradas = this._filtrarTareas(this.vistaActual);
+        const tareasAMostrar = this.vistaActual === "casa"
+            ? this.tareasCasa
+            : this.tareasUsuario;
+
         this._limpiarBotones();
 
         this.cargarDatos(
-            tareasFiltradas,
+            tareasAMostrar,
             ["idTarea", "tarea"],
             (tarea) => {
                 const btn = new Boton({
-                    texto: "Ejecutar",                         // ← nombre correcto
+                    texto: "Ejecutar",
                     className: "btn btn-sm btn-success",
                     eventos: {
                         click: () => this._ejecutarTarea(tarea)
@@ -127,26 +146,8 @@ export class TablaListaTareas extends Tabla {
         );
     }
 
-    _filtrarTareas(vista) {
-        if (vista === "casa") {
-            return this._todasLasTareas.filter(t =>
-                String(t.idUsuario ?? "").trim().toLowerCase() === "casa"
-            );
-        }
-
-        // vista === "usuario"
-        const id = String(this.idUsuarioActual ?? "").trim().toLowerCase();
-        if (!id) return [];
-
-        return this._todasLasTareas.filter(t => {
-            const asignado = String(t.idUsuario ?? "").trim().toLowerCase();
-            // Incluye las del usuario + las de casa (como definimos al inicio)
-            return asignado === id || asignado === "casa";
-        });
-    }
-
     // ------------------------------------------------------------------
-    // Alternar vista
+    // Alternar vista (solo cambia qué lista se pinta)
     // ------------------------------------------------------------------
     _alternarVista() {
         if (this.vistaActual === "casa") {
@@ -157,10 +158,9 @@ export class TablaListaTareas extends Tabla {
             this.btnToggleVista.elemento.textContent = "Ver mis tareas";
         }
 
-        // 1. Cambio instantáneo (filtrado local)
         this._renderizarVistaActual();
 
-        // 2. Aviso al resto de la app (VistaInicio puede pedir datos frescos si quiere)
+        // Avisamos por si VistaInicio quiere hacer algo extra
         this.bus?.emit("tareas:cambiarVista", {
             vista: this.vistaActual,
             idUsuario: this.vistaActual === "usuario" ? this.idUsuarioActual : "casa"
@@ -168,51 +168,50 @@ export class TablaListaTareas extends Tabla {
     }
 
     // ------------------------------------------------------------------
-    // Ejecutar tarea (optimista + back en segundo plano)
+    // Ejecutar tarea (optimista)
     // ------------------------------------------------------------------
     _ejecutarTarea(tarea) {
         const idTarea = String(tarea?.idTarea ?? "").trim();
         if (!idTarea) return;
 
-        // ----- Primer plano: actualización optimista -----
-        const backup = [...this._todasLasTareas];
+        // Backup por si hay que revertir
+        const backupCasa = [...this.tareasCasa];
+        const backupUsuario = [...this.tareasUsuario];
 
-        // Quitamos la tarea de la lista local
-        this._todasLasTareas = this._todasLasTareas.filter(t =>
+        // Quitamos de ambas listas
+        this.tareasCasa = this.tareasCasa.filter(t =>
+            String(t.idTarea ?? "").trim() !== idTarea
+        );
+        this.tareasUsuario = this.tareasUsuario.filter(t =>
             String(t.idTarea ?? "").trim() !== idTarea
         );
 
         // Re-render inmediato
         this._renderizarVistaActual();
 
-        // Avisamos a la vista/motor para que actualice su caché
-        this.bus?.emit("tarea:ejecutadaLocal", {
-            idTarea,
-            tarea
-        });
+        // Actualización local en motor/vista
+        this.bus?.emit("tarea:ejecutadaLocal", { idTarea, tarea });
 
-        // ----- Segundo plano: llamada al backend -----
+        // Llamada al backend en segundo plano
         this.bus?.emit("tarea:ejecutar", {
             idTarea,
             tarea,
-            // Callback de error para poder revertir
             onError: (error) => {
-                console.error("[TablaListaTareas] Error al ejecutar tarea", error);
-                // Revertimos
-                this._todasLasTareas = backup;
+                console.error("[TablaListaTareas] Error al ejecutar", error);
+                // Revertir
+                this.tareasCasa = backupCasa;
+                this.tareasUsuario = backupUsuario;
                 this._renderizarVistaActual();
-                alert(error?.message || "No se pudo ejecutar la tarea. Se restauró la lista.");
+                alert(error?.message || "No se pudo ejecutar la tarea");
             }
         });
     }
 
     // ------------------------------------------------------------------
-    // Modal agregar tarea
+    // Modal agregar
     // ------------------------------------------------------------------
     _crearModal() {
-        this.modal = new Modal({
-            titulo: "Nueva tarea"
-        });
+        this.modal = new Modal({ titulo: "Nueva tarea" });
 
         this.inputDesc = new Componente("textarea", {
             className: "form-control",
