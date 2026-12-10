@@ -1,4 +1,4 @@
-import { Tabla, Boton } from "../../REGISTRO.js";
+import { Tabla, Boton, Modal, Contenedor, Componente } from "../../REGISTRO.js";
 
 export class TablaListaTareas extends Tabla {
 
@@ -11,20 +11,73 @@ export class TablaListaTareas extends Tabla {
 
         this.bus = bus;
         this.botones = [];
+        this.vistaActual = "usuario";          // "usuario" | "casa"
+        this.idUsuarioActual = config.idUsuario || null;
+        this.tipoTareaActual = "usuario";
 
+        // ------------------------------------------------------------------
+        // Controles (botones superiores)
+        // ------------------------------------------------------------------
+        this.controles = new Contenedor("div", {
+            className: "d-flex flex-wrap gap-2 mb-3 align-items-center"
+        });
+
+        this.btnToggleVista = new Boton({
+            texto: "Ver tareas de casa",
+            className: "btn btn-sm btn-outline-primary",
+            eventos: {
+                click: () => this._alternarVista()
+            }
+        });
+
+        this.btnAgregarMiTarea = new Boton({
+            texto: "Agregar mi tarea",
+            className: "btn btn-sm btn-primary",
+            eventos: {
+                click: () => this._abrirModalAgregar("usuario")
+            }
+        });
+
+        this.btnAgregarTareaCasa = new Boton({
+            texto: "Agregar tarea casa",
+            className: "btn btn-sm btn-secondary",
+            eventos: {
+                click: () => this._abrirModalAgregar("casa")
+            }
+        });
+
+        this.controles
+            .agregar(this.btnToggleVista)
+            .agregar(this.btnAgregarMiTarea)
+            .agregar(this.btnAgregarTareaCasa);
+
+        // Caption
         this.elemento.classList.add("caption-top");
         const caption = document.createElement("caption");
         caption.textContent = config.titulo || "Lista de tareas";
         caption.className = "fw-bold fs-5 text-dark";
         this.elemento.insertBefore(caption, this.elemento.firstChild);
 
+        // Insertar controles antes de la tabla (si ya está en el DOM)
+        if (this.elemento.parentNode) {
+            this.elemento.parentNode.insertBefore(this.controles.elemento, this.elemento);
+        }
+
         this.establecerEncabezados([
             "ID tarea",
             "Tarea",
             "Acciones"
         ]);
+
+        // ------------------------------------------------------------------
+        // Modal
+        // ------------------------------------------------------------------
+        this._crearModal();
     }
 
+    // ------------------------------------------------------------------
+    // Carga de datos
+    // ------------------------------------------------------------------
     cargarTareas(tareas = []) {
         this._limpiarBotones();
 
@@ -37,9 +90,7 @@ export class TablaListaTareas extends Tabla {
                     className: "btn btn-sm btn-success",
                     eventos: {
                         click: () => {
-                            if (this.bus) {
-                                this.bus.emit("tarea:ejecutada", tarea);
-                            }
+                            this.bus?.emit("tarea:ejecutada", tarea);
                         }
                     }
                 });
@@ -51,6 +102,114 @@ export class TablaListaTareas extends Tabla {
         return this;
     }
 
+    // ------------------------------------------------------------------
+    // Alternar vista
+    // ------------------------------------------------------------------
+    _alternarVista() {
+        if (this.vistaActual === "usuario") {
+            this.vistaActual = "casa";
+            this.btnToggleVista.elemento.textContent = "Ver mis tareas";
+            this.bus?.emit("tareas:cambiarVista", { vista: "casa" });
+        } else {
+            this.vistaActual = "usuario";
+            this.btnToggleVista.elemento.textContent = "Ver tareas de casa";
+            this.bus?.emit("tareas:cambiarVista", {
+                vista: "usuario",
+                idUsuario: this.idUsuarioActual
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Modal
+    // ------------------------------------------------------------------
+    _crearModal() {
+        this.modal = new Modal({
+            titulo: "Nueva tarea"
+        });
+
+        // Campo de texto
+        this.inputDesc = new Componente("textarea", {
+            className: "form-control",
+            atributos: {
+                rows: "3",
+                placeholder: "Escribe la tarea..."
+            }
+        });
+
+        this.lblTipo = new Componente("div", {
+            className: "form-text text-muted mt-2"
+        });
+
+        // Contenedor del cuerpo
+        const cuerpo = new Contenedor("div");
+        cuerpo
+            .agregar(new Componente("label", {
+                className: "form-label",
+                texto: "Descripción de la tarea"
+            }))
+            .agregar(this.inputDesc)
+            .agregar(this.lblTipo);
+
+        this.modal.establecerCuerpo(cuerpo);
+
+        // Botones Aceptar / Cancelar
+        this.modal.agregarBotonesAceptarCancelar({
+            textoAceptar: "Guardar",
+            textoCancelar: "Cancelar",
+            claseAceptar: "btn btn-primary",
+            claseCancelar: "btn btn-secondary",
+            onAceptar: () => this._guardarTarea(),
+            onCancelar: () => {},          // solo cierra
+            cerrarAlAceptar: false         // controlamos nosotros el cierre
+        });
+    }
+
+    _abrirModalAgregar(tipo) {
+        this.tipoTareaActual = tipo;
+
+        this.inputDesc.elemento.value = "";
+        this.inputDesc.elemento.classList.remove("is-invalid");
+
+        this.lblTipo.elemento.textContent = tipo === "casa"
+            ? "Se creará como tarea común de la casa"
+            : "Se creará como tu tarea personal";
+
+        this.modal.establecerTitulo(
+            tipo === "casa" ? "Nueva tarea de casa" : "Nueva tarea personal"
+        );
+
+        this.modal.abrir();
+
+        // Enfocar el textarea
+        setTimeout(() => this.inputDesc.elemento.focus(), 250);
+    }
+
+    _guardarTarea() {
+        const descripcion = this.inputDesc.elemento.value.trim();
+
+        if (!descripcion) {
+            this.inputDesc.elemento.classList.add("is-invalid");
+            return;
+        }
+
+        this.inputDesc.elemento.classList.remove("is-invalid");
+
+        const payload = {
+            tarea: descripcion,
+            tipo: this.tipoTareaActual,                 // "usuario" | "casa"
+            idUsuario: this.tipoTareaActual === "casa"
+                ? "casa"
+                : this.idUsuarioActual
+        };
+
+        this.bus?.emit("tarea:agregar", payload);
+        this.modal.cerrar();
+    }
+
+    // ------------------------------------------------------------------
+    // Limpieza
+    // ------------------------------------------------------------------
     _limpiarBotones() {
         for (const btn of this.botones) {
             if (btn && typeof btn.destruir === "function") btn.destruir();
@@ -60,6 +219,24 @@ export class TablaListaTareas extends Tabla {
 
     destruir() {
         this._limpiarBotones();
+
+        // Botones de control
+        [this.btnToggleVista, this.btnAgregarMiTarea, this.btnAgregarTareaCasa]
+            .forEach(b => b?.destruir?.());
+
+        // Modal
+        if (this.modal) {
+            this.modal.cerrar();
+            // Si tu Modal tiene método destruir, úsalo. Si no, eliminamos el elemento.
+            if (typeof this.modal.destruir === "function") {
+                this.modal.destruir();
+            } else {
+                this.modal.elemento?.remove();
+            }
+        }
+
+        this.controles?.elemento?.remove();
+
         return super.destruir();
     }
 }
