@@ -109,10 +109,18 @@ export class VistaInicio extends Vista {
     aplicarDatosInicio(datos = {}) {
         const normalizados = this._normalizarDatos(datos);
 
-        this.facturasPendientes = normalizados.facturasPendientes;
-        this.detallesFacturas = normalizados.detallesFacturas;
-        this.tareas = normalizados.tareas;
-        this.pagosPendientes = normalizados.pagosPendientes;
+        this.facturasPendientes = Array.isArray(normalizados.facturasPendientes)
+            ? normalizados.facturasPendientes
+            : [];
+        this.detallesFacturas = Array.isArray(normalizados.detallesFacturas)
+            ? normalizados.detallesFacturas
+            : [];
+        this.tareas = Array.isArray(normalizados.tareas)
+            ? normalizados.tareas
+            : [];
+        this.pagosPendientes = Array.isArray(normalizados.pagosPendientes)
+            ? normalizados.pagosPendientes
+            : [];
 
         if (this.tablaTareas && this.motor?.idUsuario) {
             this.tablaTareas.setIdUsuario(this.motor.idUsuario);
@@ -121,7 +129,10 @@ export class VistaInicio extends Vista {
         if (this.motor) {
             this.motor.datosInicio = {
                 ...(this.motor.datosInicio || {}),
-                ...normalizados
+                facturasPendientes: this.facturasPendientes,
+                detallesFacturas: this.detallesFacturas,
+                tareas: this.tareas,
+                pagosPendientes: this.pagosPendientes
             };
         }
 
@@ -134,12 +145,15 @@ export class VistaInicio extends Vista {
     }
 
     renderizarTablas() {
+        if (this.tablaTareas && this.motor?.idUsuario) {
+            this.tablaTareas.setIdUsuario(this.motor.idUsuario);
+        }
+
         if (this.tablaPendientes) {
             this.tablaPendientes.cargarFacturas(this.facturasPendientes);
         }
 
         if (this.tablaTareas && typeof this.tablaTareas.cargarTareas === "function") {
-            // Siempre le pasamos el array completo que está en motor
             const tareas = this.motor?.datosInicio?.tareas ?? this.tareas ?? [];
             this.tablaTareas.cargarTareas(tareas);
         }
@@ -253,11 +267,9 @@ export class VistaInicio extends Vista {
     /**
      * Cambio de vista: SOLO local.
      * La tabla ya cambió internamente de lista (tareasCasa / tareasUsuario).
-     * Aquí no llamamos a ninguna acción del backend.
      */
     cambiarVistaTareas({ vista } = {}) {
         console.log("[VistaInicio] Vista de tareas cambiada a:", vista);
-        // No hacemos nada más. El filtrado ya lo resolvió TablaListaTareas.
     }
 
     /**
@@ -265,36 +277,47 @@ export class VistaInicio extends Vista {
      */
     async agregarTarea(payload = {}) {
         try {
-            const { tarea, idUsuario } = payload;
+            const { tarea, idUsuario, tipo } = payload;
 
             if (!tarea || !String(tarea).trim()) {
                 alert("La descripción de la tarea es obligatoria.");
                 return;
             }
 
-            const id = idUsuario || this.motor?.idUsuario || "casa";
+            const id = idUsuario || (tipo === "casa" ? "casa" : this.motor?.idUsuario) || "casa";
 
             console.log("[VistaInicio] Creando tarea", { idUsuario: id, tarea });
 
             const resultado = await this.motor.enviarAccion("crearTarea", {
                 idUsuario: id,
+                tipo: tipo || (id === "casa" ? "casa" : "usuario"),
                 tarea: String(tarea).trim()
             });
 
-            // Actualizamos la lista local según lo que devuelva el backend
             if (Array.isArray(resultado)) {
                 this.tareas = resultado;
-            } else if (resultado?.tareas) {
+            } else if (Array.isArray(resultado?.tareas)) {
                 this.tareas = resultado.tareas;
-            } else if (resultado?.tarea || resultado?.idTarea) {
-                this.tareas = [...(this.tareas || []), resultado.tarea || resultado];
+            } else {
+                const nuevaTarea = resultado?.tarea || (resultado?.idTarea ? resultado : {
+                    idTarea: resultado?.id || `TAR-${Date.now()}`,
+                    idUsuario: id,
+                    tarea: String(tarea).trim(),
+                    estado: "pendiente"
+                });
+                this.tareas = [...(this.tareas || []), nuevaTarea];
             }
 
             if (this.motor?.datosInicio) {
                 this.motor.datosInicio.tareas = this.tareas;
             }
 
-            this.tablaTareas.cargarTareas(this.tareas);
+            if (this.tablaTareas) {
+                if (this.motor?.idUsuario) {
+                    this.tablaTareas.setIdUsuario(this.motor.idUsuario);
+                }
+                this.tablaTareas.cargarTareas(this.tareas);
+            }
         } catch (error) {
             console.error("[VistaInicio] Error al crear tarea", error);
             alert(error.message || "No se pudo crear la tarea");
@@ -310,7 +333,7 @@ export class VistaInicio extends Vista {
         const id = String(idTarea).trim();
 
         this.tareas = (this.tareas || []).filter(t =>
-            String(t.idTarea ?? "").trim() !== id
+            String(t.idTarea ?? t.id_Tarea ?? t.id ?? "").trim() !== id
         );
 
         if (this.motor?.datosInicio) {
