@@ -16,8 +16,13 @@ export class TablaListaTareas extends Tabla {
         this.tipoTareaActual = "usuario";
 
         // ------------------------------------------------------------------
-        // Controles (botones superiores)
+        // Contenedor principal (controles + tabla)
         // ------------------------------------------------------------------
+        this.wrapper = new Contenedor("div", {
+            className: "tabla-lista-tareas"
+        });
+
+        // Controles
         this.controles = new Contenedor("div", {
             className: "d-flex flex-wrap gap-2 mb-3 align-items-center"
         });
@@ -51,17 +56,12 @@ export class TablaListaTareas extends Tabla {
             .agregar(this.btnAgregarMiTarea)
             .agregar(this.btnAgregarTareaCasa);
 
-        // Caption
+        // Caption de la tabla
         this.elemento.classList.add("caption-top");
         const caption = document.createElement("caption");
         caption.textContent = config.titulo || "Lista de tareas";
         caption.className = "fw-bold fs-5 text-dark";
         this.elemento.insertBefore(caption, this.elemento.firstChild);
-
-        // Insertar controles antes de la tabla (si ya está en el DOM)
-        if (this.elemento.parentNode) {
-            this.elemento.parentNode.insertBefore(this.controles.elemento, this.elemento);
-        }
 
         this.establecerEncabezados([
             "ID tarea",
@@ -69,10 +69,27 @@ export class TablaListaTareas extends Tabla {
             "Acciones"
         ]);
 
-        // ------------------------------------------------------------------
+        // Armamos el wrapper: controles + tabla
+        this.wrapper
+            .agregar(this.controles)
+            .agregar(this);                 // "this" es la Tabla
+
         // Modal
-        // ------------------------------------------------------------------
         this._crearModal();
+    }
+
+    // ------------------------------------------------------------------
+    // Importante: cuando alguien pida el elemento de la tabla,
+    // devolvemos el wrapper completo
+    // ------------------------------------------------------------------
+    get elemento() {
+        // Si alguien accede a .elemento antes de que exista el wrapper
+        return this.wrapper ? this.wrapper.elemento : super.elemento;
+    }
+
+    // Si tu clase base Tabla tiene un método para obtener el elemento real:
+    get tablaElemento() {
+        return super.elemento;
     }
 
     // ------------------------------------------------------------------
@@ -128,7 +145,6 @@ export class TablaListaTareas extends Tabla {
             titulo: "Nueva tarea"
         });
 
-        // Campo de texto
         this.inputDesc = new Componente("textarea", {
             className: "form-control",
             atributos: {
@@ -141,7 +157,6 @@ export class TablaListaTareas extends Tabla {
             className: "form-text text-muted mt-2"
         });
 
-        // Contenedor del cuerpo
         const cuerpo = new Contenedor("div");
         cuerpo
             .agregar(new Componente("label", {
@@ -153,15 +168,14 @@ export class TablaListaTareas extends Tabla {
 
         this.modal.establecerCuerpo(cuerpo);
 
-        // Botones Aceptar / Cancelar
         this.modal.agregarBotonesAceptarCancelar({
             textoAceptar: "Guardar",
             textoCancelar: "Cancelar",
             claseAceptar: "btn btn-primary",
             claseCancelar: "btn btn-secondary",
             onAceptar: () => this._guardarTarea(),
-            onCancelar: () => {},          // solo cierra
-            cerrarAlAceptar: false         // controlamos nosotros el cierre
+            onCancelar: () => {},
+            cerrarAlAceptar: false
         });
     }
 
@@ -180,8 +194,6 @@ export class TablaListaTareas extends Tabla {
         );
 
         this.modal.abrir();
-
-        // Enfocar el textarea
         setTimeout(() => this.inputDesc.elemento.focus(), 250);
     }
 
@@ -197,7 +209,7 @@ export class TablaListaTareas extends Tabla {
 
         const payload = {
             tarea: descripcion,
-            tipo: this.tipoTareaActual,                 // "usuario" | "casa"
+            tipo: this.tipoTareaActual,
             idUsuario: this.tipoTareaActual === "casa"
                 ? "casa"
                 : this.idUsuarioActual
@@ -220,14 +232,11 @@ export class TablaListaTareas extends Tabla {
     destruir() {
         this._limpiarBotones();
 
-        // Botones de control
         [this.btnToggleVista, this.btnAgregarMiTarea, this.btnAgregarTareaCasa]
             .forEach(b => b?.destruir?.());
 
-        // Modal
         if (this.modal) {
             this.modal.cerrar();
-            // Si tu Modal tiene método destruir, úsalo. Si no, eliminamos el elemento.
             if (typeof this.modal.destruir === "function") {
                 this.modal.destruir();
             } else {
@@ -235,7 +244,8 @@ export class TablaListaTareas extends Tabla {
             }
         }
 
-        this.controles?.elemento?.remove();
+        // Eliminamos el wrapper completo
+        this.wrapper?.elemento?.remove();
 
         return super.destruir();
     }
