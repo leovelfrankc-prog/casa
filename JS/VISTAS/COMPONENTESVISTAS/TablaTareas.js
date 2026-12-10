@@ -13,11 +13,9 @@ export class TablaListaTareas extends Tabla {
         this.botones = [];
         this.vistaActual = "casa"; // por defecto casa
         this.idUsuarioActual = config.idUsuario || null;
-        this.tipoTareaActual = "usuario";
         this._controlesInsertados = false;
         this._ultimaListaRaw = [];
 
-        // Las dos listas que usaremos para renderizar
         this.tareasCasa = [];
         this.tareasUsuario = [];
 
@@ -54,26 +52,18 @@ export class TablaListaTareas extends Tabla {
             }
         });
 
-        this.btnAgregarMiTarea = new Boton({
-            texto: "Agregar mi tarea",
+        // Un solo botón de alta
+        this.btnAgregarTarea = new Boton({
+            texto: "Agregar tarea",
             className: "btn btn-sm btn-primary",
             eventos: {
-                click: () => this._abrirModalAgregar("usuario")
-            }
-        });
-
-        this.btnAgregarTareaCasa = new Boton({
-            texto: "Agregar tarea casa",
-            className: "btn btn-sm btn-secondary",
-            eventos: {
-                click: () => this._abrirModalAgregar("casa")
+                click: () => this._abrirModalAgregar()
             }
         });
 
         this.controles
             .agregar(this.btnToggleVista)
-            .agregar(this.btnAgregarMiTarea)
-            .agregar(this.btnAgregarTareaCasa);
+            .agregar(this.btnAgregarTarea);
     }
 
     _asegurarControlesEnDOM() {
@@ -87,37 +77,38 @@ export class TablaListaTareas extends Tabla {
     }
 
     // ------------------------------------------------------------------
-    // Normalización de tareas
+    // Normalización
     // ------------------------------------------------------------------
-_normalizarTarea(raw = {}) {
-    const idTarea = String(
-        raw.idTarea ?? raw.id_Tarea ?? raw.id ?? ""
-    ).trim();
+    _normalizarTarea(raw = {}) {
+        const idTarea = String(
+            raw.idTarea ?? raw.id_Tarea ?? raw.id ?? ""
+        ).trim();
 
-    const descripcion = String(
-        raw.tarea ?? raw.descripcion ?? raw.nombre ?? raw.titulo ?? ""
-    ).trim();
+        const descripcion = String(
+            raw.tarea ?? raw.descripcion ?? raw.nombre ?? raw.titulo ?? ""
+        ).trim();
 
-    const asignadoRaw = String(
-        raw.idUsuario ?? raw.id_Usuario ?? raw.usuario ?? raw.asignado ?? ""
-    ).trim();
+        const asignadoRaw = String(
+            raw.idUsuario ?? raw.id_Usuario ?? raw.usuario ?? raw.asignado ?? ""
+        ).trim();
 
-    const tipoRaw = String(
-        raw.tipo ?? raw.ambito ?? raw.destino ?? ""
-    ).trim().toLowerCase();
+        const tipoRaw = String(
+            raw.tipo ?? raw.ambito ?? raw.destino ?? ""
+        ).trim().toLowerCase();
 
-    const esCasa =
-        asignadoRaw.toLowerCase() === "casa" || tipoRaw === "casa";
+        const esCasa =
+            asignadoRaw.toLowerCase() === "casa" || tipoRaw === "casa";
 
-    return {
-        ...raw,
-        idTarea,
-        tarea: descripcion,
-        idUsuario: asignadoRaw || (esCasa ? "casa" : ""),
-        _asignadoLower: asignadoRaw.toLowerCase(),
-        _esCasa: esCasa
-    };
-}
+        return {
+            ...raw,
+            idTarea,
+            tarea: descripcion,
+            idUsuario: asignadoRaw || (esCasa ? "casa" : ""),
+            _asignadoLower: asignadoRaw.toLowerCase(),
+            _esCasa: esCasa
+        };
+    }
+
     // ------------------------------------------------------------------
     // API pública
     // ------------------------------------------------------------------
@@ -130,24 +121,19 @@ _normalizarTarea(raw = {}) {
         return this;
     }
 
-_recalcularListas(todasLasTareas = []) {
-    const lista = (Array.isArray(todasLasTareas) ? todasLasTareas : [])
-        .map(t => this._normalizarTarea(t));
+    _recalcularListas(todasLasTareas = []) {
+        const lista = (Array.isArray(todasLasTareas) ? todasLasTareas : [])
+            .map(t => this._normalizarTarea(t));
 
-    const idUsuario = String(this.idUsuarioActual ?? "").trim().toLowerCase();
+        const idUsuario = String(this.idUsuarioActual ?? "").trim().toLowerCase();
 
-    // Solo tareas comunes de la casa
-    this.tareasCasa = lista.filter(t => t._esCasa);
+        this.tareasCasa = lista.filter(t => t._esCasa);
 
-    // Solo tareas asignadas al usuario actual (excluyendo las de "casa")
-    this.tareasUsuario = lista.filter(
-        t => !t._esCasa && Boolean(idUsuario) && t._asignadoLower === idUsuario
-    );
-}
-    /**
-     * Punto de entrada principal.
-     * Recibe TODAS las tareas y construye las dos listas internas.
-     */
+        this.tareasUsuario = lista.filter(
+            t => !t._esCasa && Boolean(idUsuario) && t._asignadoLower === idUsuario
+        );
+    }
+
     cargarTareas(todasLasTareas = []) {
         this._ultimaListaRaw = Array.isArray(todasLasTareas) ? [...todasLasTareas] : [];
         this._recalcularListas(this._ultimaListaRaw);
@@ -162,6 +148,14 @@ _recalcularListas(todasLasTareas = []) {
         const tareasAMostrar = this.vistaActual === "casa"
             ? this.tareasCasa
             : this.tareasUsuario;
+
+        // Texto del botón según la vista
+        if (this.btnAgregarTarea) {
+            this.btnAgregarTarea.elemento.textContent =
+                this.vistaActual === "casa"
+                    ? "Agregar tarea de casa"
+                    : "Agregar mi tarea";
+        }
 
         this._limpiarBotones();
 
@@ -183,7 +177,7 @@ _recalcularListas(todasLasTareas = []) {
     }
 
     // ------------------------------------------------------------------
-    // Alternar vista (solo cambia qué lista se pinta)
+    // Alternar vista
     // ------------------------------------------------------------------
     _alternarVista() {
         if (this.vistaActual === "casa") {
@@ -198,7 +192,9 @@ _recalcularListas(todasLasTareas = []) {
 
         this.bus?.emit("tareas:cambiarVista", {
             vista: this.vistaActual,
-            idUsuario: this.vistaActual === "usuario" ? this.idUsuarioActual : "casa"
+            idUsuario: this.vistaActual === "usuario"
+                ? this.idUsuarioActual
+                : "casa"
         });
     }
 
@@ -242,7 +238,7 @@ _recalcularListas(todasLasTareas = []) {
     }
 
     // ------------------------------------------------------------------
-    // Modal agregar
+    // Modal agregar (un solo flujo)
     // ------------------------------------------------------------------
     _crearModal() {
         this.modal = new Modal({ titulo: "Nueva tarea" });
@@ -281,18 +277,18 @@ _recalcularListas(todasLasTareas = []) {
         });
     }
 
-    _abrirModalAgregar(tipo) {
-        this.tipoTareaActual = tipo;
-
+    _abrirModalAgregar() {
         this.inputDesc.elemento.value = "";
         this.inputDesc.elemento.classList.remove("is-invalid");
 
-        this.lblTipo.elemento.textContent = tipo === "casa"
+        const esCasa = this.vistaActual === "casa";
+
+        this.lblTipo.elemento.textContent = esCasa
             ? "Se creará como tarea común de la casa"
             : "Se creará como tu tarea personal";
 
         this.modal.establecerTitulo(
-            tipo === "casa" ? "Nueva tarea de casa" : "Nueva tarea personal"
+            esCasa ? "Nueva tarea de casa" : "Nueva tarea personal"
         );
 
         this.modal.abrir();
@@ -309,12 +305,15 @@ _recalcularListas(todasLasTareas = []) {
 
         this.inputDesc.elemento.classList.remove("is-invalid");
 
+        // El id sale de la vista activa
+        const idUsuario = this.vistaActual === "casa"
+            ? "casa"
+            : this.idUsuarioActual;
+
         const payload = {
             tarea: descripcion,
-            tipo: this.tipoTareaActual,
-            idUsuario: this.tipoTareaActual === "casa"
-                ? "casa"
-                : this.idUsuarioActual
+            idUsuario,
+            tipo: this.vistaActual   // "casa" | "usuario" (por si el back lo usa)
         };
 
         this.bus?.emit("tarea:agregar", payload);
@@ -334,7 +333,7 @@ _recalcularListas(todasLasTareas = []) {
     destruir() {
         this._limpiarBotones();
 
-        [this.btnToggleVista, this.btnAgregarMiTarea, this.btnAgregarTareaCasa]
+        [this.btnToggleVista, this.btnAgregarTarea]
             .forEach(b => b?.destruir?.());
 
         if (this.controles?.elemento?.parentNode) {
