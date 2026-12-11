@@ -305,13 +305,9 @@ export class VistaInicio extends Vista {
                 return;
             }
 
-            const esCasa =
-                payload.tipo === "casa" ||
-                String(payload.idUsuario ?? "").trim().toLowerCase() === "casa";
-
-            const idUsuario = esCasa
-                ? "casa"
-                : String(this.motor?.idUsuario ?? "").trim();
+            const tipo = payload.tipo
+            const idUsuario = String(this.motor?.idUsuario ?? "").trim();
+                
 
             if (!idUsuario) {
                 alert("No se pudo determinar el usuario de la tarea.");
@@ -334,8 +330,8 @@ export class VistaInicio extends Vista {
 
             try {
                 const resultado = await this.motor.enviarAccion("crearTarea", {
-                    idUsuario,
-                    tipo: esCasa ? "casa" : "usuario",
+                    idUsuario:idUsuario,
+                    tipo: tipo,
                     tarea: descripcion
                 });
 
