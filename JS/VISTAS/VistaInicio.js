@@ -297,7 +297,7 @@ export class VistaInicio extends Vista {
      * Alta de nueva tarea (optimista)
      * payload: { tarea, idUsuario, tipo }
      */
-    async agregarTarea(payload = {}) {
+async agregarTarea(payload = {}) {
         try {
             const descripcion = String(payload.tarea ?? "").trim();
             if (!descripcion) {
@@ -305,11 +305,13 @@ export class VistaInicio extends Vista {
                 return;
             }
 
-            const tipo = payload.tipo
-            const idUsuario = String(this.motor?.idUsuario ?? "").trim();
-                
+            const tipoNormalizado =
+                String(payload.tipo ?? "").trim().toLowerCase() === "casa"
+                    ? "casa"
+                    : "usuario";
 
-            if (!idUsuario) {
+            const idUsuarioReal = String(this.motor?.idUsuario ?? "").trim();
+            if (!idUsuarioReal) {
                 alert("No se pudo determinar el usuario de la tarea.");
                 return;
             }
@@ -317,10 +319,10 @@ export class VistaInicio extends Vista {
             const idTemporal = `TAR-TEMP-${Date.now()}`;
             const nuevaTarea = {
                 idTarea: idTemporal,
-                idUsuario,
+                idUsuario: idUsuarioReal,
                 tarea: descripcion,
                 estado: "pendiente",
-                tipo: esCasa ? "casa" : "usuario"
+                tipo: tipoNormalizado
             };
 
             const backupTareas = [...(this.tareas || [])];
@@ -330,8 +332,8 @@ export class VistaInicio extends Vista {
 
             try {
                 const resultado = await this.motor.enviarAccion("crearTarea", {
-                    idUsuario:idUsuario,
-                    tipo: tipo,
+                    idUsuario: idUsuarioReal,
+                    tipo: tipoNormalizado,
                     tarea: descripcion
                 });
 
@@ -339,16 +341,26 @@ export class VistaInicio extends Vista {
                     this._sincronizarTareas(resultado);
                 } else if (Array.isArray(resultado?.tareas)) {
                     this._sincronizarTareas(resultado.tareas);
-                } else if (resultado && (resultado.tarea || resultado.idTarea || resultado.id_Tarea || resultado.id)) {
+                } else if (
+                    resultado &&
+                    (resultado.tarea || resultado.idTarea || resultado.id_Tarea || resultado.id)
+                ) {
                     const rawBackend = resultado.tarea || resultado;
                     const idReal = String(
                         rawBackend.idTarea ?? rawBackend.id_Tarea ?? rawBackend.id ?? idTemporal
                     ).trim();
+
                     const tareaReal = {
                         ...nuevaTarea,
                         ...rawBackend,
                         idTarea: idReal,
-                        idUsuario: String(rawBackend.idUsuario ?? rawBackend.id_Usuario ?? idUsuario).trim(),
+                        idUsuario: String(
+                            rawBackend.idUsuario ?? rawBackend.id_Usuario ?? idUsuarioReal
+                        ).trim(),
+                        tipo:
+                            String(rawBackend.tipo ?? "").trim().toLowerCase() === "casa"
+                                ? "casa"
+                                : tipoNormalizado,
                         tarea: String(rawBackend.tarea ?? rawBackend.descripcion ?? descripcion).trim()
                     };
 
