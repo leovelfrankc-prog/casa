@@ -18,7 +18,10 @@ export class VistaInicio extends Vista {
         this.facturasPendientes = [];
         this.detallesFacturas = [];
         this.tareas = [];
-        this.pagosPendientes = [];
+        this.pagosPendientes = {
+            porPagar: [],
+            porCobrar: []
+        };
 
         this.tablaPendientes = this.registrarComponente(
             new TablaFacturasPendientes({}, this.bus)
@@ -48,7 +51,7 @@ export class VistaInicio extends Vista {
         );
 
         this.registrarEventos({
-            // ----- Facturas -----
+            // Facturas
             "factura:revisar": (factura) =>
                 this.abrirDetalleFactura(factura),
 
@@ -58,7 +61,7 @@ export class VistaInicio extends Vista {
             "factura:guardarDetalle": (payload) =>
                 this.guardarDetalleFactura(payload),
 
-            // ----- Tareas -----
+            // Tareas
             "tareas:cambiarVista": (payload) =>
                 this.cambiarVistaTareas(payload),
 
@@ -71,12 +74,18 @@ export class VistaInicio extends Vista {
             "tarea:ejecutar": (payload) =>
                 this.ejecutarTareaEnBack(payload),
 
-            // ----- Pagos -----
+            // Pagos
+            "pagos:cambiarVista": (payload) =>
+                this.cambiarVistaPagos(payload),
+
             "pago:pagar": (pago) =>
                 this.modalPago.abrirConPago(pago),
 
+            "pago:revisar": (pago) =>
+                this.revisarPagoCobrar(pago),
+
             "pago:enviado": (payload) =>
-                console.log("[VistaInicio] Pago enviado", payload)
+                this.alPagoEnviado(payload)
         });
 
         this.inicializar();
@@ -90,10 +99,39 @@ export class VistaInicio extends Vista {
     }
 
     // ------------------------------------------------------------------
-    // Normalización y carga de datos
+    // Normalización de pagos
     // ------------------------------------------------------------------
+    _normalizarPagos(fuentePagos) {
+        // Nuevo formato
+        if (fuentePagos && typeof fuentePagos === "object" && !Array.isArray(fuentePagos)) {
+            return {
+                porPagar: Array.isArray(fuentePagos.porPagar) ? fuentePagos.porPagar : [],
+                porCobrar: Array.isArray(fuentePagos.porCobrar) ? fuentePagos.porCobrar : []
+            };
+        }
+
+        // Legacy: array → solo porPagar
+        if (Array.isArray(fuentePagos)) {
+            return {
+                porPagar: fuentePagos,
+                porCobrar: []
+            };
+        }
+
+        return {
+            porPagar: [],
+            porCobrar: []
+        };
+    }
+
     _normalizarDatos(fuente = {}) {
         const cacheMotor = this.motor?.datosInicio || {};
+
+        const pagosRaw =
+            fuente.pagosPendientes ??
+            cacheMotor.pagosPendientes ??
+            this.pagosPendientes;
+
         return {
             facturasPendientes:
                 fuente.facturasPendientes ?? cacheMotor.facturasPendientes ?? this.facturasPendientes ?? [],
@@ -101,30 +139,8 @@ export class VistaInicio extends Vista {
                 fuente.detallesFacturas ?? cacheMotor.detallesFacturas ?? this.detallesFacturas ?? [],
             tareas:
                 fuente.tareas ?? cacheMotor.tareas ?? this.tareas ?? [],
-            pagosPendientes:
-                fuente.pagosPendientes ?? cacheMotor.pagosPendientes ?? this.pagosPendientes ?? []
+            pagosPendientes: this._normalizarPagos(pagosRaw)
         };
-    }
-
-    _sincronizarTareas(listaTareas) {
-        this.tareas = Array.isArray(listaTareas) ? [...listaTareas] : [];
-
-        if (this.motor) {
-            this.motor.datosInicio = {
-                ...(this.motor.datosInicio || {}),
-                tareas: this.tareas
-            };
-        }
-
-        if (this.tablaTareas) {
-            const idMotor = String(this.motor?.idUsuario ?? "").trim();
-            if (idMotor) {
-                this.tablaTareas.setIdUsuario(idMotor);
-            }
-            if (typeof this.tablaTareas.cargarTareas === "function") {
-                this.tablaTareas.cargarTareas([...this.tareas]);
-            }
-        }
     }
 
     aplicarDatosInicio(datos = {}) {
@@ -139,9 +155,7 @@ export class VistaInicio extends Vista {
         this.tareas = Array.isArray(normalizados.tareas)
             ? normalizados.tareas
             : [];
-        this.pagosPendientes = Array.isArray(normalizados.pagosPendientes)
-            ? normalizados.pagosPendientes
-            : [];
+        this.pagosPendientes = normalizados.pagosPendientes;
 
         if (this.tablaTareas && this.motor?.idUsuario) {
             this.tablaTareas.setIdUsuario(this.motor.idUsuario);
@@ -161,7 +175,8 @@ export class VistaInicio extends Vista {
             facturas: this.facturasPendientes.length,
             detalles: this.detallesFacturas.length,
             tareas: this.tareas.length,
-            pagos: this.pagosPendientes.length
+            porPagar: this.pagosPendientes.porPagar.length,
+            porCobrar: this.pagosPendientes.porCobrar.length
         });
     }
 
@@ -176,11 +191,15 @@ export class VistaInicio extends Vista {
 
         if (this.tablaTareas && typeof this.tablaTareas.cargarTareas === "function") {
             const tareas = this.motor?.datosInicio?.tareas ?? this.tareas ?? [];
-            this.tablaTareas.cargarTareas(tareas);
+            this.tablaTareas.cargarTareas([...tareas], {
+                idUsuario: this.motor?.idUsuario,
+                vista: this.tablaTareas.vistaActual
+            });
         }
 
         if (this.tablaPagos && typeof this.tablaPagos.cargarPagos === "function") {
-            this.tablaPagos.cargarPagos(this.pagosPendientes);
+            const pagos = this.motor?.datosInicio?.pagosPendientes ?? this.pagosPendientes;
+            this.tablaPagos.cargarPagos(this._normalizarPagos(pagos));
         }
     }
 
@@ -197,10 +216,14 @@ export class VistaInicio extends Vista {
             return;
         }
 
+        const hayPagos =
+            (this.pagosPendientes?.porPagar?.length || 0) +
+            (this.pagosPendientes?.porCobrar?.length || 0);
+
         if (
             this.facturasPendientes.length ||
             this.tareas.length ||
-            this.pagosPendientes.length
+            hayPagos
         ) {
             this.renderizarTablas();
             return;
@@ -284,20 +307,69 @@ export class VistaInicio extends Vista {
     // ------------------------------------------------------------------
     // Tareas
     // ------------------------------------------------------------------
-
-    /**
-     * Cambio de vista: SOLO local.
-     * La tabla ya cambió internamente de lista (tareasCasa / tareasUsuario).
-     */
     cambiarVistaTareas({ vista } = {}) {
         console.log("[VistaInicio] Vista de tareas cambiada a:", vista);
     }
 
-    /**
-     * Alta de nueva tarea (optimista)
-     * payload: { tarea, idUsuario, tipo }
-     */
-async agregarTarea(payload = {}) {
+    _sincronizarTareas(lista) {
+        this.tareas = Array.isArray(lista) ? [...lista] : [];
+        if (this.motor?.datosInicio) {
+            this.motor.datosInicio.tareas = this.tareas;
+        }
+        if (this.tablaTareas) {
+            this.tablaTareas.cargarTareas([...this.tareas], {
+                vista: this.tablaTareas.vistaActual,
+                idUsuario: this.motor?.idUsuario
+            });
+        }
+    }
+
+    _fusionarTareas(locales = [], remoto = [], idTemporal = "", nuevaTarea = null) {
+        const mapa = new Map();
+        const clave = (t) =>
+            String(t?.idTarea ?? t?.id_Tarea ?? t?.id ?? "").trim();
+
+        for (const t of locales) {
+            const id = clave(t);
+            if (!id || id === idTemporal) continue;
+            mapa.set(id, { ...t, idTarea: id });
+        }
+
+        for (const t of remoto) {
+            const id = clave(t);
+            if (!id || id === idTemporal) continue;
+            const prev = mapa.get(id) || {};
+            mapa.set(id, {
+                ...prev,
+                ...t,
+                idTarea: id,
+                idUsuario: String(
+                    t.idUsuario ?? t.id_Usuario ?? prev.idUsuario ?? ""
+                ).trim(),
+                tarea: String(
+                    t.tarea ?? t.descripcion ?? prev.tarea ?? ""
+                ).trim()
+            });
+        }
+
+        const remotoTraeNueva = remoto.some(t => {
+            const sameDesc =
+                String(t.tarea ?? t.descripcion ?? "").trim() ===
+                String(nuevaTarea?.tarea ?? "").trim();
+            const sameUser =
+                String(t.idUsuario ?? t.id_Usuario ?? "").trim().toLowerCase() ===
+                String(nuevaTarea?.idUsuario ?? "").trim().toLowerCase();
+            return sameDesc && sameUser;
+        });
+
+        if (!remotoTraeNueva && nuevaTarea) {
+            mapa.set(idTemporal, { ...nuevaTarea, idTarea: idTemporal });
+        }
+
+        return [...mapa.values()];
+    }
+
+    async agregarTarea(payload = {}) {
         try {
             const descripcion = String(payload.tarea ?? "").trim();
             if (!descripcion) {
@@ -305,13 +377,15 @@ async agregarTarea(payload = {}) {
                 return;
             }
 
-            const tipoNormalizado =
-                String(payload.tipo ?? "").trim().toLowerCase() === "casa"
-                    ? "casa"
-                    : "usuario";
+            const esCasa =
+                payload.tipo === "casa" ||
+                String(payload.idUsuario ?? "").trim().toLowerCase() === "casa";
 
-            const idUsuarioReal = String(this.motor?.idUsuario ?? "").trim();
-            if (!idUsuarioReal) {
+            const idUsuario = esCasa
+                ? "casa"
+                : String(this.motor?.idUsuario ?? "").trim();
+
+            if (!idUsuario) {
                 alert("No se pudo determinar el usuario de la tarea.");
                 return;
             }
@@ -319,28 +393,30 @@ async agregarTarea(payload = {}) {
             const idTemporal = `TAR-TEMP-${Date.now()}`;
             const nuevaTarea = {
                 idTarea: idTemporal,
-                idUsuario: idUsuarioReal,
+                idUsuario,
                 tarea: descripcion,
                 estado: "pendiente",
-                tipo: tipoNormalizado
+                tipo: esCasa ? "casa" : "usuario"
             };
 
             const backupTareas = [...(this.tareas || [])];
             this._sincronizarTareas([...backupTareas, nuevaTarea]);
 
-            console.log("[VistaInicio] Tarea local:", nuevaTarea);
-
             try {
                 const resultado = await this.motor.enviarAccion("crearTarea", {
-                    idUsuario: idUsuarioReal,
-                    tipo: tipoNormalizado,
+                    idUsuario,
+                    tipo: esCasa ? "casa" : "usuario",
                     tarea: descripcion
                 });
 
                 if (Array.isArray(resultado)) {
-                    this._sincronizarTareas(resultado);
+                    this._sincronizarTareas(
+                        this._fusionarTareas(backupTareas, resultado, idTemporal, nuevaTarea)
+                    );
                 } else if (Array.isArray(resultado?.tareas)) {
-                    this._sincronizarTareas(resultado.tareas);
+                    this._sincronizarTareas(
+                        this._fusionarTareas(backupTareas, resultado.tareas, idTemporal, nuevaTarea)
+                    );
                 } else if (
                     resultado &&
                     (resultado.tarea || resultado.idTarea || resultado.id_Tarea || resultado.id)
@@ -349,30 +425,25 @@ async agregarTarea(payload = {}) {
                     const idReal = String(
                         rawBackend.idTarea ?? rawBackend.id_Tarea ?? rawBackend.id ?? idTemporal
                     ).trim();
-
                     const tareaReal = {
                         ...nuevaTarea,
                         ...rawBackend,
                         idTarea: idReal,
                         idUsuario: String(
-                            rawBackend.idUsuario ?? rawBackend.id_Usuario ?? idUsuarioReal
+                            rawBackend.idUsuario ?? rawBackend.id_Usuario ?? idUsuario
                         ).trim(),
-                        tipo:
-                            String(rawBackend.tipo ?? "").trim().toLowerCase() === "casa"
-                                ? "casa"
-                                : tipoNormalizado,
-                        tarea: String(rawBackend.tarea ?? rawBackend.descripcion ?? descripcion).trim()
+                        tarea: String(
+                            rawBackend.tarea ?? rawBackend.descripcion ?? descripcion
+                        ).trim()
                     };
-
-                    const actualizadas = this.tareas.map(t => {
+                    const actualizadas = (this.tareas || []).map(t => {
                         const idActual = String(t.idTarea ?? t.id_Tarea ?? t.id ?? "").trim();
                         return idActual === idTemporal ? tareaReal : t;
                     });
-
                     this._sincronizarTareas(actualizadas);
                 }
             } catch (errorBack) {
-                console.error("[VistaInicio] Error backend:", errorBack);
+                console.error("[VistaInicio] Error backend tarea:", errorBack);
                 this._sincronizarTareas(backupTareas);
                 alert(errorBack?.message || "No se pudo crear la tarea. Se restauró la lista.");
             }
@@ -382,58 +453,109 @@ async agregarTarea(payload = {}) {
         }
     }
 
-    /**
-     * Actualización optimista (primer plano)
-     */
     tareaEjecutadaLocal({ idTarea } = {}) {
         if (!idTarea) return;
-
         const id = String(idTarea).trim();
-        const filtradas = (this.tareas || []).filter(t =>
+        this.tareas = (this.tareas || []).filter(t =>
             String(t.idTarea ?? t.id_Tarea ?? t.id ?? "").trim() !== id
         );
-
-        this.tareas = filtradas;
         if (this.motor?.datosInicio) {
             this.motor.datosInicio.tareas = this.tareas;
         }
+    }
 
-        console.log("[VistaInicio] Tarea eliminada localmente (optimista):", id);
+    async ejecutarTareaEnBack({ idTarea, onError } = {}) {
+        if (!idTarea) return;
+        try {
+            await this.motor.enviarAccion("ejecutartarea", {
+                idTarea: String(idTarea).trim()
+            });
+        } catch (error) {
+            if (typeof onError === "function") onError(error);
+            else alert(error?.message || "No se pudo ejecutar la tarea");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Pagos
+    // ------------------------------------------------------------------
+    cambiarVistaPagos({ vista } = {}) {
+        console.log("[VistaInicio] Vista de pagos cambiada a:", vista);
     }
 
     /**
-     * Llamada al backend en segundo plano
+     * Cobro pendiente de revisión por el acreedor.
+     * Ajusta la acción del backend cuando la tengas definida.
      */
-    async ejecutarTareaEnBack({ idTarea, tarea, onError } = {}) {
-        if (!idTarea) return;
-
-        const id = String(idTarea).trim();
-
+    async revisarPagoCobrar(pago = {}) {
         try {
-            console.log("[VistaInicio] Ejecutando tarea en backend:", id);
+            const idPago = String(pago.idPago ?? "").trim();
+            if (!idPago) {
+                alert("No se identificó el pago a revisar.");
+                return;
+            }
 
-            await this.motor.enviarAccion("ejecutartarea", {
-                idTarea: id
+            console.log("[VistaInicio] Revisar cobro:", pago);
+
+            // Ejemplo de llamada; cambia el nombre de la acción si en el motor es otro
+            const resultado = await this.motor.enviarAccion("revisarpago", {
+                idPago,
+                idUsuario: this.motor.idUsuario,
+                revisionAcreedor: "revisado"
             });
 
-            console.log("[VistaInicio] Tarea ejecutada correctamente en backend");
-        } catch (error) {
-            console.error("[VistaInicio] Error al ejecutar tarea en backend", error);
-
-            if (tarea) {
-                const yaExiste = (this.tareas || []).some(t =>
-                    String(t.idTarea ?? t.id_Tarea ?? t.id ?? "").trim() === id
-                );
-                if (!yaExiste) {
-                    this._sincronizarTareas([...(this.tareas || []), tarea]);
-                }
-            }
-
-            if (typeof onError === "function") {
-                onError(error);
+            // Si el back devuelve pagos actualizados
+            if (resultado?.pagosPendientes) {
+                this.pagosPendientes = this._normalizarPagos(resultado.pagosPendientes);
+            } else if (resultado?.porPagar || resultado?.porCobrar) {
+                this.pagosPendientes = this._normalizarPagos(resultado);
             } else {
-                alert(error?.message || "No se pudo ejecutar la tarea");
+                // Optimista: sacar de porCobrar
+                this.pagosPendientes = {
+                    porPagar: [...(this.pagosPendientes.porPagar || [])],
+                    porCobrar: (this.pagosPendientes.porCobrar || []).filter(
+                        p => String(p.idPago ?? "").trim() !== idPago
+                    )
+                };
             }
+
+            if (this.motor?.datosInicio) {
+                this.motor.datosInicio.pagosPendientes = this.pagosPendientes;
+            }
+
+            this.tablaPagos?.cargarPagos(this.pagosPendientes);
+        } catch (error) {
+            console.error("[VistaInicio] Error al revisar pago", error);
+            alert(error?.message || "No se pudo revisar el pago");
+        }
+    }
+
+    alPagoEnviado(payload) {
+        console.log("[VistaInicio] Pago enviado", payload);
+
+        // Si el modal de pago devuelve la lista actualizada
+        if (payload?.pagosPendientes) {
+            this.pagosPendientes = this._normalizarPagos(payload.pagosPendientes);
+            if (this.motor?.datosInicio) {
+                this.motor.datosInicio.pagosPendientes = this.pagosPendientes;
+            }
+            this.tablaPagos?.cargarPagos(this.pagosPendientes);
+            return;
+        }
+
+        // Si solo viene el idPago pagado, quitarlo de porPagar
+        const idPago = String(payload?.idPago ?? payload?.pago?.idPago ?? "").trim();
+        if (idPago) {
+            this.pagosPendientes = {
+                porPagar: (this.pagosPendientes.porPagar || []).filter(
+                    p => String(p.idPago ?? "").trim() !== idPago
+                ),
+                porCobrar: [...(this.pagosPendientes.porCobrar || [])]
+            };
+            if (this.motor?.datosInicio) {
+                this.motor.datosInicio.pagosPendientes = this.pagosPendientes;
+            }
+            this.tablaPagos?.cargarPagos(this.pagosPendientes);
         }
     }
 }
