@@ -1,4 +1,4 @@
-import { Modal, Componente, Contenedor } from "../REGISTRO.js";
+import { Modal, Componente, Contenedor } from "../../REGISTRO.js";
 
 export class ModalEvidenciaPago extends Modal {
     constructor(config = {}, bus = null) {
