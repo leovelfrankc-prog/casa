@@ -28,22 +28,28 @@ export class ModalEvidenciaPago extends Modal {
         });
 
         this.contenedorImagen = new Contenedor("div", {
-            className: "d-flex flex-column align-items-center justify-content-center bg-light border rounded p-3",
-            atributos: {
-                style: "min-height: 240px;"
-            }
+            className: "d-flex flex-column align-items-center justify-content-center bg-light border rounded p-2 w-100"
         });
+        this.contenedorImagen.elemento.style.minHeight = "200px";
+        this.contenedorImagen.elemento.style.maxHeight = "65vh";
+        this.contenedorImagen.elemento.style.maxWidth = "100%";
+        this.contenedorImagen.elemento.style.overflow = "hidden";
 
         this.imgEvidencia = new Componente("img", {
-            className: "img-fluid rounded",
+            className: "rounded",
             atributos: {
-                alt: "Comprobante de evidencia de pago",
-                style: "max-height: 60vh; object-fit: contain; display: none;"
+                alt: "Comprobante de evidencia de pago"
             }
         });
+        this.imgEvidencia.elemento.style.display = "none";
+        this.imgEvidencia.elemento.style.maxWidth = "100%";
+        this.imgEvidencia.elemento.style.maxHeight = "60vh";
+        this.imgEvidencia.elemento.style.width = "auto";
+        this.imgEvidencia.elemento.style.height = "auto";
+        this.imgEvidencia.elemento.style.objectFit = "contain";
 
         this.estadoImagen = new Componente("div", {
-            className: "text-muted small py-4",
+            className: "text-muted small py-4 text-center",
             texto: "Sin evidencia cargada"
         });
 
@@ -51,7 +57,12 @@ export class ModalEvidenciaPago extends Modal {
             .agregar(this.estadoImagen)
             .agregar(this.imgEvidencia);
 
-        const cuerpo = new Contenedor("div");
+        const cuerpo = new Contenedor("div", {
+            className: "w-100"
+        });
+        cuerpo.elemento.style.maxWidth = "100%";
+        cuerpo.elemento.style.overflow = "hidden";
+
         cuerpo
             .agregar(this.infoPago)
             .agregar(this.contenedorImagen);
@@ -69,7 +80,6 @@ export class ModalEvidenciaPago extends Modal {
             this.estadoImagen.elemento.style.display = "block";
         });
     }
-
     _construirBotonesPrincipales() {
         this.agregarBotonesAceptarCancelar({
             textoCancelar: "Cancelar",
