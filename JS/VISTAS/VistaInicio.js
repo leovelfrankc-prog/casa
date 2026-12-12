@@ -5,6 +5,7 @@ import {
     TablaListaTareas,
     TablaPagosPendientes,
     ModalConfirmacionTarea,
+    ModalEvidenciaPago,
     ModalPago
 } from "../REGISTRO.js";
 
@@ -46,8 +47,12 @@ export class VistaInicio extends Vista {
             new ModalConfirmacionTarea({}, this.bus)
         );
 
-        this.modalPago = this.registrarComponente(
+this.modalPago = this.registrarComponente(
             new ModalPago({}, this.bus)
+        );
+
+        this.modalEvidenciaPago = this.registrarComponente(
+            new ModalEvidenciaPago({ motor: this.motor }, this.bus)
         );
 
         this.registrarEventos({
@@ -83,6 +88,21 @@ export class VistaInicio extends Vista {
 
             "pago:revisar": (pago) =>
                 this.revisarPagoCobrar(pago),
+
+            "pago:enviado": (payload) =>
+                this.alPagoEnviado(payload),
+            // ----- Pagos -----
+            "pagos:cambiarVista": (payload) =>
+                this.cambiarVistaPagos(payload),
+
+            "pago:pagar": (pago) =>
+                this.modalPago.abrirConPago(pago),
+
+            "pago:revisar": (pago) =>
+                this.abrirEvidenciaPago(pago),
+
+            "pago:confirmado": (payload) =>
+                this.alPagoConfirmado(payload),
 
             "pago:enviado": (payload) =>
                 this.alPagoEnviado(payload)
@@ -528,6 +548,53 @@ export class VistaInicio extends Vista {
             console.error("[VistaInicio] Error al revisar pago", error);
             alert(error?.message || "No se pudo revisar el pago");
         }
+    }
+    // ------------------------------------------------------------------
+    // Pagos
+    // ------------------------------------------------------------------
+    cambiarVistaPagos({ vista } = {}) {
+        console.log("[VistaInicio] Vista de pagos cambiada a:", vista);
+    }
+
+    abrirEvidenciaPago(pago = {}) {
+        const urlEvidencia = String(
+            pago?.urlEvidencia ?? pago?.evidencia ?? pago?.url ?? ""
+        ).trim();
+
+        this.modalEvidenciaPago.abrirEvidencia(urlEvidencia, pago);
+    }
+
+    alPagoConfirmado(payload = {}) {
+        const respuesta = payload?.respuesta;
+        const pagoConfirmado = payload?.pago || {};
+        const idPago = String(
+            pagoConfirmado.idPago ?? payload?.idPago ?? ""
+        ).trim();
+
+        if (respuesta?.pagosPendientes) {
+            this.pagosPendientes = this._normalizarPagos(respuesta.pagosPendientes);
+        } else if (respuesta?.porPagar || respuesta?.porCobrar) {
+            this.pagosPendientes = this._normalizarPagos(respuesta);
+        } else if (idPago) {
+            this.pagosPendientes = {
+                porPagar: (this.pagosPendientes?.porPagar || []).filter(
+                    (p) => String(p.idPago ?? "").trim() !== idPago
+                ),
+                porCobrar: (this.pagosPendientes?.porCobrar || []).filter(
+                    (p) => String(p.idPago ?? "").trim() !== idPago
+                )
+            };
+        }
+
+        if (this.motor?.datosInicio) {
+            this.motor.datosInicio.pagosPendientes = this.pagosPendientes;
+        }
+
+        if (this.tablaPagos && typeof this.tablaPagos.cargarPagos === "function") {
+            this.tablaPagos.cargarPagos(this._normalizarPagos(this.pagosPendientes));
+        }
+
+        console.log("[VistaInicio] Pago confirmado y lista actualizada:", idPago);
     }
 
     alPagoEnviado(payload) {
