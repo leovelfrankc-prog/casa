@@ -1,6 +1,7 @@
 export {TablaFacturasPendientes} from "./TablaFacturasPendientes.js";
 export {ModalDetalleFactura} from "./ModalDetalleFactura.js";
 export {ModalValidacionCompra} from "./ModalValidacionCompra.js";
+export {ModalEvidenciaPago} from "./ModalEvidenciaPago.js";
 export { TablaListaTareas } from "./TablaTareas.js";
 export { TablaDeudaNeta } from "./TablaDeudaNeta.js";
 export { ModalDeudaNeta } from "./ModalDeudaNeta.js";
