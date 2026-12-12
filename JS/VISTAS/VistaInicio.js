@@ -558,8 +558,11 @@ this.modalPago = this.registrarComponente(
 
     abrirEvidenciaPago(pago = {}) {
         const urlEvidencia = String(
-            pago?.urlEvidencia ?? pago?.evidencia ?? pago?.url ?? ""
+            pago?.urlEvidencia ?? pago?.evidencia ?? pago?.url ?? pago?.comprobante ?? ""
         ).trim();
+
+        console.log("[VistaInicio] abrirEvidenciaPago -> pago:", pago);
+        console.log("[VistaInicio] abrirEvidenciaPago -> urlEvidencia:", urlEvidencia);
 
         this.modalEvidenciaPago.abrirEvidencia(urlEvidencia, pago);
     }
