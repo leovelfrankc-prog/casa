@@ -23,6 +23,7 @@ export class VistaInicio extends Vista {
             porPagar: [],
             porCobrar: []
         };
+        this._backupPagos = null;
 
         this.tablaPendientes = this.registrarComponente(
             new TablaFacturasPendientes({}, this.bus)
@@ -47,8 +48,8 @@ export class VistaInicio extends Vista {
             new ModalConfirmacionTarea({}, this.bus)
         );
 
-this.modalPago = this.registrarComponente(
-            new ModalPago({}, this.bus)
+        this.modalPago = this.registrarComponente(
+            new ModalPago({ motor: this.motor }, this.bus)
         );
 
         this.modalEvidenciaPago = this.registrarComponente(
@@ -80,26 +81,17 @@ this.modalPago = this.registrarComponente(
                 this.ejecutarTareaEnBack(payload),
 
             // Pagos
-            "pagos:cambiarVista": (payload) =>
-                this.cambiarVistaPagos(payload),
-
-            "pago:pagar": (pago) =>
-                this.modalPago.abrirConPago(pago),
-
-            "pago:revisar": (pago) =>
-                this.revisarPagoCobrar(pago),
-
-            "pago:enviado": (payload) =>
-                this.alPagoEnviado(payload),
-            // ----- Pagos -----
-            "pagos:cambiarVista": (payload) =>
-                this.cambiarVistaPagos(payload),
-
             "pago:pagar": (pago) =>
                 this.modalPago.abrirConPago(pago),
 
             "pago:revisar": (pago) =>
                 this.abrirEvidenciaPago(pago),
+
+            "pago:pagadoLocal": (payload) =>
+                this.pagoEjecutadoLocal(payload),
+
+            "pago:ejecutar": (payload) =>
+                this.ejecutarPagoEnBack(payload),
 
             "pago:confirmado": (payload) =>
                 this.alPagoConfirmado(payload),
@@ -119,10 +111,9 @@ this.modalPago = this.registrarComponente(
     }
 
     // ------------------------------------------------------------------
-    // Normalización de pagos
+    // Normalización y carga de datos
     // ------------------------------------------------------------------
     _normalizarPagos(fuentePagos) {
-        // Nuevo formato
         if (fuentePagos && typeof fuentePagos === "object" && !Array.isArray(fuentePagos)) {
             return {
                 porPagar: Array.isArray(fuentePagos.porPagar) ? fuentePagos.porPagar : [],
@@ -130,7 +121,6 @@ this.modalPago = this.registrarComponente(
             };
         }
 
-        // Legacy: array → solo porPagar
         if (Array.isArray(fuentePagos)) {
             return {
                 porPagar: fuentePagos,
@@ -499,63 +489,6 @@ this.modalPago = this.registrarComponente(
     // ------------------------------------------------------------------
     // Pagos
     // ------------------------------------------------------------------
-    cambiarVistaPagos({ vista } = {}) {
-        console.log("[VistaInicio] Vista de pagos cambiada a:", vista);
-    }
-
-    /**
-     * Cobro pendiente de revisión por el acreedor.
-     * Ajusta la acción del backend cuando la tengas definida.
-     */
-    async revisarPagoCobrar(pago = {}) {
-        try {
-            const idPago = String(pago.idPago ?? "").trim();
-            if (!idPago) {
-                alert("No se identificó el pago a revisar.");
-                return;
-            }
-
-            console.log("[VistaInicio] Revisar cobro:", pago);
-
-            // Ejemplo de llamada; cambia el nombre de la acción si en el motor es otro
-            const resultado = await this.motor.enviarAccion("revisarpago", {
-                idPago,
-                idUsuario: this.motor.idUsuario,
-                revisionAcreedor: "revisado"
-            });
-
-            // Si el back devuelve pagos actualizados
-            if (resultado?.pagosPendientes) {
-                this.pagosPendientes = this._normalizarPagos(resultado.pagosPendientes);
-            } else if (resultado?.porPagar || resultado?.porCobrar) {
-                this.pagosPendientes = this._normalizarPagos(resultado);
-            } else {
-                // Optimista: sacar de porCobrar
-                this.pagosPendientes = {
-                    porPagar: [...(this.pagosPendientes.porPagar || [])],
-                    porCobrar: (this.pagosPendientes.porCobrar || []).filter(
-                        p => String(p.idPago ?? "").trim() !== idPago
-                    )
-                };
-            }
-
-            if (this.motor?.datosInicio) {
-                this.motor.datosInicio.pagosPendientes = this.pagosPendientes;
-            }
-
-            this.tablaPagos?.cargarPagos(this.pagosPendientes);
-        } catch (error) {
-            console.error("[VistaInicio] Error al revisar pago", error);
-            alert(error?.message || "No se pudo revisar el pago");
-        }
-    }
-    // ------------------------------------------------------------------
-    // Pagos
-    // ------------------------------------------------------------------
-    cambiarVistaPagos({ vista } = {}) {
-        console.log("[VistaInicio] Vista de pagos cambiada a:", vista);
-    }
-
     abrirEvidenciaPago(pago = {}) {
         const urlEvidencia = String(
             pago?.urlEvidencia ?? pago?.evidencia ?? pago?.url ?? pago?.comprobante ?? ""
@@ -565,6 +498,73 @@ this.modalPago = this.registrarComponente(
         console.log("[VistaInicio] abrirEvidenciaPago -> urlEvidencia:", urlEvidencia);
 
         this.modalEvidenciaPago.abrirEvidencia(urlEvidencia, pago);
+    }
+
+    pagoEjecutadoLocal({ idPago } = {}) {
+        const id = String(idPago ?? "").trim();
+        if (!id) return;
+
+        const actual = this._normalizarPagos(
+            this.motor?.datosInicio?.pagosPendientes ?? this.pagosPendientes
+        );
+
+        this._backupPagos = {
+            porPagar: [...actual.porPagar],
+            porCobrar: [...actual.porCobrar]
+        };
+
+        this.pagosPendientes = {
+            porPagar: actual.porPagar.filter(
+                (p) => String(p.idPago ?? "").trim() !== id
+            ),
+            porCobrar: [...actual.porCobrar]
+        };
+
+        if (this.motor?.datosInicio) {
+            this.motor.datosInicio.pagosPendientes = this.pagosPendientes;
+        }
+
+        this.tablaPagos?.cargarPagos(this.pagosPendientes);
+    }
+
+    async ejecutarPagoEnBack({ idPago, pago } = {}) {
+        const id = String(idPago ?? pago?.idPago ?? "").trim();
+        if (!id) return;
+
+        try {
+            const resultado = await this.motor.enviarAccion("pagar", {
+                idPago: id,
+                idUsuario: this.motor?.idUsuario,
+                evidencia: pago?.evidencia ?? "",
+                pago
+            });
+
+            if (resultado?.pagosPendientes) {
+                this.pagosPendientes = this._normalizarPagos(resultado.pagosPendientes);
+            } else if (resultado?.porPagar || resultado?.porCobrar) {
+                this.pagosPendientes = this._normalizarPagos(resultado);
+            }
+
+            if (this.motor?.datosInicio) {
+                this.motor.datosInicio.pagosPendientes = this.pagosPendientes;
+            }
+
+            this.tablaPagos?.cargarPagos(this.pagosPendientes);
+            this._backupPagos = null;
+        } catch (error) {
+            console.error("[VistaInicio] Error al ejecutar pago en backend:", error);
+
+            if (this._backupPagos) {
+                this.pagosPendientes = this._normalizarPagos(this._backupPagos);
+                if (this.motor?.datosInicio) {
+                    this.motor.datosInicio.pagosPendientes = this.pagosPendientes;
+                }
+                this.tablaPagos?.cargarPagos(this.pagosPendientes);
+                this._backupPagos = null;
+            }
+
+            alert(error?.message || "No se pudo registrar el pago. Se restauró la lista.");
+        }
     }
 
     alPagoConfirmado(payload = {}) {
@@ -603,7 +603,6 @@ this.modalPago = this.registrarComponente(
     alPagoEnviado(payload) {
         console.log("[VistaInicio] Pago enviado", payload);
 
-        // Si el modal de pago devuelve la lista actualizada
         if (payload?.pagosPendientes) {
             this.pagosPendientes = this._normalizarPagos(payload.pagosPendientes);
             if (this.motor?.datosInicio) {
@@ -613,7 +612,6 @@ this.modalPago = this.registrarComponente(
             return;
         }
 
-        // Si solo viene el idPago pagado, quitarlo de porPagar
         const idPago = String(payload?.idPago ?? payload?.pago?.idPago ?? "").trim();
         if (idPago) {
             this.pagosPendientes = {
