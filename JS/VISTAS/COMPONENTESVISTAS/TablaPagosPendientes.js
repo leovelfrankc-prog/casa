@@ -1,168 +1,142 @@
-import { Tabla, Boton, Contenedor } from "../../REGISTRO.js";
+import { Modal, Componente, Contenedor } from "../REGISTRO.js";
 
-export class TablaPagosPendientes extends Tabla {
-
+export class ModalPago extends Modal {
     constructor(config = {}, bus = null) {
         super({
-            striped: true,
-            hover: true,
+            titulo: "Realizar pago",
             ...config
         });
 
         this.bus = bus;
-        this.botones = [];
-        this.vistaActual = "porPagar"; // "porPagar" | "porCobrar"
-        this._controlesInsertados = false;
+        this.motor = config.motor || null;
+        this.pagoActual = null;
 
-        this.pagosPorPagar = [];
-        this.pagosPorCobrar = [];
-
-        this.elemento.classList.add("caption-top");
-        const caption = document.createElement("caption");
-        caption.textContent = config.titulo || "Pagos pendientes";
-        caption.className = "fw-bold fs-5 text-dark";
-        this.elemento.insertBefore(caption, this.elemento.firstChild);
-
-        this.establecerEncabezados([
-            "ID pago",
-            "De",
-            "A",
-            "Importe",
-            "Acciones"
-        ]);
-
-        this._crearControles();
+        this._construirContenido();
+        this._construirBotonesPrincipales();
+        this._construirModalConfirmacion();
     }
 
-    _crearControles() {
-        this.controles = new Contenedor("div", {
-            className: "d-flex flex-wrap gap-2 mb-3 align-items-center"
+    _construirContenido() {
+        this.detallePago = new Componente("div", {
+            className: "mb-3 small"
         });
 
-        this.btnToggleVista = new Boton({
-            texto: "Ver por cobrar",
-            className: "btn btn-sm btn-outline-primary",
-            eventos: {
-                click: () => this._alternarVista()
+        this.inputEvidencia = new Componente("input", {
+            className: "form-control",
+            atributos: {
+                type: "text",
+                placeholder: "URL o referencia de evidencia (opcional)"
             }
         });
 
-        this.controles.agregar(this.btnToggleVista);
+        const cuerpo = new Contenedor("div");
+        cuerpo
+            .agregar(this.detallePago)
+            .agregar(new Componente("label", {
+                className: "form-label",
+                texto: "Evidencia de pago"
+            }))
+            .agregar(this.inputEvidencia);
+
+        this.establecerCuerpo(cuerpo);
     }
 
-    _asegurarControlesEnDOM() {
-        const tablaEl = this.elemento;
-        if (!tablaEl || !tablaEl.parentNode) return;
-
-        if (!this._controlesInsertados || !this.controles.elemento.parentNode) {
-            tablaEl.parentNode.insertBefore(this.controles.elemento, tablaEl);
-            this._controlesInsertados = true;
-        }
-    }
-
-    _formatearImporte(valor) {
-        const num = Number(valor);
-        if (!Number.isFinite(num)) return "$0.00";
-        return `$${num.toFixed(2)}`;
-    }
-
-    _normalizarLista(lista = []) {
-        return (Array.isArray(lista) ? lista : []).map((pago) => {
-            const de = String(pago.de ?? pago.deudor ?? "").trim();
-            const a = String(pago.a ?? pago.acreedor ?? "").trim();
-            const importeNum = Number(pago.importe ?? 0);
-
-            return {
-                ...pago,
-                idPago: String(pago.idPago ?? "").trim(),
-                deudor: pago.deudor ?? de,
-                acreedor: pago.acreedor ?? a,
-                de,
-                a,
-                importe: this._formatearImporte(importeNum),
-                importeNumerico: Number.isFinite(importeNum) ? importeNum : 0
-            };
+    _construirBotonesPrincipales() {
+        this.agregarBotonesAceptarCancelar({
+            textoCancelar: "Cancelar",
+            textoAceptar: "Pagar",
+            claseCancelar: "btn btn-secondary",
+            claseAceptar: "btn btn-primary",
+            cerrarAlAceptar: false,
+            cerrarAlCancelar: true,
+            onAceptar: () => this._abrirConfirmacion()
         });
     }
 
-    cargarPagos(pagos = { porPagar: [], porCobrar: [] }) {
-        if (Array.isArray(pagos)) {
-            this.pagosPorPagar = this._normalizarLista(pagos);
-            this.pagosPorCobrar = [];
-        } else if (pagos && typeof pagos === "object") {
-            this.pagosPorPagar = this._normalizarLista(pagos.porPagar);
-            this.pagosPorCobrar = this._normalizarLista(pagos.porCobrar);
-        } else {
-            this.pagosPorPagar = [];
-            this.pagosPorCobrar = [];
+    _construirModalConfirmacion() {
+        this.modalConfirmacion = new Modal({
+            titulo: "Confirmar pago",
+            cerrarAlClickFuera: false
+        });
+
+        this.textoConfirmacion = new Componente("p", {
+            className: "mb-0",
+            texto: "¿Deseas registrar este pago?"
+        });
+
+        this.modalConfirmacion.establecerCuerpo(this.textoConfirmacion);
+
+        this.modalConfirmacion.agregarBotonesAceptarCancelar({
+            textoCancelar: "Cancelar",
+            textoAceptar: "Aceptar",
+            claseCancelar: "btn btn-secondary",
+            claseAceptar: "btn btn-success",
+            cerrarAlCancelar: true,
+            cerrarAlAceptar: true,
+            onAceptar: () => this._confirmarPagoOptimista()
+        });
+
+        this.modalConfirmacion.elemento.style.zIndex = "1065";
+    }
+
+    _abrirConfirmacion() {
+        const idPago = this.pagoActual?.idPago ? ` (${this.pagoActual.idPago})` : "";
+        const importe = this.pagoActual?.importe ? ` por ${this.pagoActual.importe}` : "";
+        this.textoConfirmacion.elemento.textContent =
+            `¿Confirmas que deseas realizar el pago${idPago}${importe}?`;
+
+        this.modalConfirmacion.abrir();
+        this.modalConfirmacion.elemento.style.zIndex = "1065";
+    }
+
+    _confirmarPagoOptimista() {
+        const idPago = String(this.pagoActual?.idPago ?? "").trim();
+        if (!idPago) return;
+
+        const evidencia = String(this.inputEvidencia.elemento?.value ?? "").trim();
+        const payload = {
+            ...(this.pagoActual || {}),
+            idPago,
+            evidencia: evidencia || this.pagoActual?.evidencia || ""
+        };
+
+        // 1. Actualización optimista en primer plano
+        this.bus?.emit("pago:pagadoLocal", { idPago, pago: payload });
+        this.cerrar();
+
+        // 2. Llamada al backend ("pagar") en segundo plano
+        this.bus?.emit("pago:ejecutar", {
+            idPago,
+            pago: payload,
+            motor: this.motor
+        });
+    }
+
+    abrirConPago(pago = {}) {
+        this.pagoActual = pago || null;
+
+        const idPago = pago?.idPago ?? "-";
+        const de = pago?.de ?? pago?.deudor ?? "-";
+        const a = pago?.a ?? pago?.acreedor ?? "-";
+        const importe = pago?.importe ?? "$0.00";
+
+        this.detallePago.elemento.innerHTML =
+            `<div><strong>ID Pago:</strong> ${idPago}</div>` +
+            `<div><strong>De:</strong> ${de} → <strong>A:</strong> ${a}</div>` +
+            `<div><strong>Importe:</strong> ${importe}</div>`;
+
+        if (this.inputEvidencia?.elemento) {
+            this.inputEvidencia.elemento.value = String(pago?.evidencia ?? "").trim();
         }
 
-        this._asegurarControlesEnDOM();
-        this._renderizarVistaActual();
+        this.abrir();
         return this;
     }
 
-    _renderizarVistaActual() {
-        this._asegurarControlesEnDOM();
-        this._limpiarBotones();
-
-        const esPorPagar = this.vistaActual === "porPagar";
-        const filas = esPorPagar ? this.pagosPorPagar : this.pagosPorCobrar;
-
-        this.cargarDatos(
-            filas,
-            ["idPago", "de", "a", "importe"],
-            (pago) => {
-                const btn = new Boton({
-                    texto: esPorPagar ? "Pagar" : "Revisar",
-                    className: esPorPagar
-                        ? "btn btn-sm btn-primary"
-                        : "btn btn-sm btn-outline-success",
-                    eventos: {
-                        click: () => {
-                            if (!this.bus) return;
-                            if (esPorPagar) {
-                                this.bus.emit("pago:pagar", pago);
-                            } else {
-                                this.bus.emit("pago:revisar", pago);
-                            }
-                        }
-                    }
-                });
-                this.botones.push(btn);
-                return btn;
-            }
-        );
-    }
-
-    _alternarVista() {
-        if (this.vistaActual === "porPagar") {
-            this.vistaActual = "porCobrar";
-            this.btnToggleVista.elemento.textContent = "Ver por pagar";
-        } else {
-            this.vistaActual = "porPagar";
-            this.btnToggleVista.elemento.textContent = "Ver por cobrar";
-        }
-
-        this._renderizarVistaActual();
-
-        this.bus?.emit("pagos:cambiarVista", {
-            vista: this.vistaActual
-        });
-    }
-
-    _limpiarBotones() {
-        for (const btn of this.botones) {
-            if (btn && typeof btn.destruir === "function") btn.destruir();
-        }
-        this.botones = [];
-    }
-
     destruir() {
-        this._limpiarBotones();
-        this.btnToggleVista?.destruir?.();
-        if (this.controles?.elemento?.parentNode) {
-            this.controles.elemento.remove();
+        if (this.modalConfirmacion) {
+            this.modalConfirmacion.cerrar();
+            this.modalConfirmacion.elemento?.remove();
         }
         return super.destruir();
     }
