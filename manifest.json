@@ -1,0 +1,40 @@
+{
+  "name": "Casa — Gastos y Facturas",
+  "short_name": "Casa",
+  "description": "Gestión de compras, facturas compartidas, tareas y pagos.",
+  "start_url": "/casa/",
+  "scope": "/casa/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#0d6efd",
+  "icons": [
+    {
+      "src": "iconos/icon-48.png",
+      "sizes": "48x48",
+      "type": "image/png"
+    },
+    {
+      "src": "iconos/icon-92.png",
+      "sizes": "92x92",
+      "type": "image/png"
+    },
+    {
+      "src": "iconos/icon-144.png",
+      "sizes": "144x144",
+      "type": "image/png"
+    },
+    {
+      "src": "iconos/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "iconos/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
