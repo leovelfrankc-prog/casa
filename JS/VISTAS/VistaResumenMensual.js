@@ -14,6 +14,7 @@ export class VistaResumenMensual extends Vista {
         super();
 
         this.motor = motor;
+        this.bus = motor?.bus || this.bus || null;
 
         this.filasResumen = [];
         this.nombresParticipantes = [];
@@ -109,11 +110,12 @@ export class VistaResumenMensual extends Vista {
         try {
             this.btnCerrar.elemento.disabled = true;
 
-            const resultado = await this.motor.enviarAccion("cerrar", {});
+            const resultado = await this.motor.enviarAccion("cerrar", {
+                idUsuario: this.motor?.idUsuario || "USR-0001"
+            });
 
             this.modalConfirmacionCerrar.cerrar();
 
-            // Opcional: limpiar caché del motor y recargar / vaciar vista
             if (this.motor?.datosInicio) {
                 delete this.motor.datosInicio.facturasResumen;
             }
@@ -127,8 +129,11 @@ export class VistaResumenMensual extends Vista {
 
             console.log("[VistaResumenMensual] Cerrado OK", resultado);
 
-            // Si el backend devuelve mensaje, puedes mostrarlo:
-            // alert(resultado?.mensaje || "Resumen cerrado correctamente.");
+            if (this.bus && typeof this.bus.emit === "function") {
+                this.bus.emit("resumen:cerrado", { resultado });
+            } else if (typeof this.motor?.emit === "function") {
+                this.motor.emit("resumen:cerrado", { resultado });
+            }
 
         } catch (error) {
             console.error("[VistaResumenMensual] Error al cerrar", error);
