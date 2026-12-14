@@ -1,6 +1,8 @@
 import {
     Vista,
     Boton,
+    Modal,
+    Componente,
     TablaResumenMensual,
     ModalDetalleResumen,
     ModalDeudaNeta
@@ -33,6 +35,8 @@ export class VistaResumenMensual extends Vista {
             new ModalDeudaNeta({}, this.bus)
         );
 
+        this._construirModalConfirmacionCerrar();
+
         this.registrarEventos({
             "resumen:ver": (fila) => this.abrirDetalle(fila)
         });
@@ -40,33 +44,103 @@ export class VistaResumenMensual extends Vista {
         this.inicializar();
     }
 
+    _construirModalConfirmacionCerrar() {
+        this.modalConfirmacionCerrar = this.registrarComponente(
+            new Modal({
+                id: "modalConfirmacionCerrarResumen",
+                titulo: "Cerrar resumen mensual"
+            })
+        );
+
+        this.modalConfirmacionCerrar.establecerTamaño("sm");
+
+        const texto = new Componente("p");
+        texto.elemento.textContent =
+            "¿Seguro que deseas cerrar el resumen mensual? Esta acción no se puede deshacer.";
+        this.modalConfirmacionCerrar.establecerCuerpo(texto);
+
+        this.modalConfirmacionCerrar.agregarBotonesAceptarCancelar({
+            textoAceptar: "Aceptar",
+            textoCancelar: "Cancelar",
+            onAceptar: () => this._ejecutarCerrar(),
+            onCancelar: () => this.modalConfirmacionCerrar.cerrar(),
+            cerrarAlAceptar: false
+        });
+    }
+
     inicializar() {
         this.aplicarConfiguracion({
             className: "container py-3 d-flex flex-column gap-3"
         });
 
+        // Contenedor de botones de acción
+        const zonaBotones = document.createElement("div");
+        zonaBotones.className = "d-flex flex-wrap gap-2 align-self-start";
+
         this.btnDeudaNeta = new Boton({
             texto: "Ver deuda neta",
-            className: "btn btn-outline-primary align-self-start"
+            className: "btn btn-outline-primary"
         });
-
         this.btnDeudaNeta.elemento.addEventListener("click", () => {
             this.abrirDeudaNeta();
         });
 
-        // El botón arriba; la tabla de resumen ya la insertó registrarComponente
-        this.elemento.insertBefore(
-            this.btnDeudaNeta.obtenerElemento(),
-            this.elemento.firstChild
-        );
+        this.btnCerrar = new Boton({
+            texto: "Cerrar",
+            className: "btn btn-outline-danger"
+        });
+        this.btnCerrar.elemento.addEventListener("click", () => {
+            this.abrirConfirmacionCerrar();
+        });
+
+        zonaBotones.appendChild(this.btnDeudaNeta.obtenerElemento());
+        zonaBotones.appendChild(this.btnCerrar.obtenerElemento());
+
+        this.elemento.insertBefore(zonaBotones, this.elemento.firstChild);
 
         console.log("[VistaResumenMensual] Inicializada");
+    }
+
+    abrirConfirmacionCerrar() {
+        this.modalConfirmacionCerrar.abrir();
+    }
+
+    async _ejecutarCerrar() {
+        try {
+            this.btnCerrar.elemento.disabled = true;
+
+            const resultado = await this.motor.enviarAccion("cerrar", {});
+
+            this.modalConfirmacionCerrar.cerrar();
+
+            // Opcional: limpiar caché del motor y recargar / vaciar vista
+            if (this.motor?.datosInicio) {
+                delete this.motor.datosInicio.facturasResumen;
+            }
+
+            this.filasResumen = [];
+            this.nombresParticipantes = [];
+            this.detallePorFactura = {};
+            this.deudaNetaNombres = [];
+            this.deudaNetaMatriz = {};
+            this.tablaResumen.cargarResumen([], []);
+
+            console.log("[VistaResumenMensual] Cerrado OK", resultado);
+
+            // Si el backend devuelve mensaje, puedes mostrarlo:
+            // alert(resultado?.mensaje || "Resumen cerrado correctamente.");
+
+        } catch (error) {
+            console.error("[VistaResumenMensual] Error al cerrar", error);
+            alert("No se pudo cerrar el resumen. Inténtalo de nuevo.");
+        } finally {
+            this.btnCerrar.elemento.disabled = false;
+        }
     }
 
     async activar() {
         console.log("[VistaResumenMensual] Activando...");
 
-        // Lectura inmediata desde la caché del motor si ya existe resumen cargado
         if (this._cargarDesdeMotorSiExiste()) {
             return;
         }
@@ -111,10 +185,6 @@ export class VistaResumenMensual extends Vista {
         return true;
     }
 
-    /**
-     * Aplica un objeto de resumen (sea del motor o del backend) a la vista
-     * y recalcula la deuda neta.
-     */
     aplicarDatosResumen(data = {}) {
         const filas = Array.isArray(data.filas) ? data.filas : [];
         this.nombresParticipantes = Array.isArray(data.nombresParticipantes)
@@ -136,17 +206,11 @@ export class VistaResumenMensual extends Vista {
             this.nombresParticipantes
         );
 
-        const { nombres, matriz } = this.procesarDeudaNeta(
-            this.filasResumen
-        );
+        const { nombres, matriz } = this.procesarDeudaNeta(this.filasResumen);
         this.deudaNetaNombres = nombres;
         this.deudaNetaMatriz = matriz;
     }
 
-    /**
-     * participantes[nombre] = monto que debe al responsable.
-     * matriz[deudor][acreedor] = neto (> 0 si deudor debe a acreedor).
-     */
     procesarDeudaNeta(filas = []) {
         const bruta = {};
         const nombresSet = new Set();
