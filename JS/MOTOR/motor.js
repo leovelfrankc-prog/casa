@@ -21,6 +21,7 @@ export class Motor {
 
         // Bus global entre vistas
         this.bus = new BusEvents();
+        this._registrarEventosBus();
 
         // Caché global de arranque
         this.datosInicio = {
@@ -51,7 +52,6 @@ export class Motor {
 
     on(evento, callback) {
         this.bus.on(evento, callback);
-        // Devuelve función para desuscribirse fácilmente
         return () => this.bus.off(evento, callback);
     }
 
@@ -65,6 +65,33 @@ export class Motor {
 
     emit(evento, datos = null) {
         this.bus.emit(evento, datos);
+    }
+
+    _registrarEventosBus() {
+        this.bus.on("compra:guardada", async (payload = {}) => {
+            const resultado = payload?.resultado || {};
+
+            const nuevasFacturasPendientes =
+                resultado.facturasPendientes ?? this.datosInicio.facturasPendientes;
+
+            const nuevosDetallesFacturas =
+                resultado.detallesFacturas ??
+                resultado.detalle ??
+                this.datosInicio.detallesFacturas;
+
+            this.datosInicio = {
+                ...this.datosInicio,
+                facturasPendientes: nuevasFacturasPendientes,
+                detallesFacturas: nuevosDetallesFacturas
+            };
+
+            const vistaInicio = this.vistas.get("Inicio");
+            if (vistaInicio && typeof vistaInicio.aplicarDatosInicio === "function") {
+                vistaInicio.aplicarDatosInicio(this.datosInicio);
+            }
+
+            await this.cambiarVista("Inicio");
+        });
     }
 
     // ============================================
