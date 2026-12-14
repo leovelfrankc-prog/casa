@@ -2,7 +2,8 @@ import {
     VistaInicio,
     VistaCompras,
     VistaResumenMensual,
-    Progress
+    Progress,
+    BusEvents
 } from "../REGISTRO.js";
 
 const URL_API_APPS_SCRIPT =
@@ -17,6 +18,9 @@ export class Motor {
         this.vistaActual = null;
         this._progresoCarga = null;
         this._intervaloCarga = null;
+
+        // Bus global entre vistas
+        this.bus = new BusEvents();
 
         // Caché global de arranque
         this.datosInicio = {
@@ -38,9 +42,29 @@ export class Motor {
         ]);
 
         this.crearMenu();
-
-        // No abrir Inicio aquí: esperar a inicio()
         this.inicio();
+    }
+
+    // ============================================
+    // BUS GLOBAL (atajos)
+    // ============================================
+
+    on(evento, callback) {
+        this.bus.on(evento, callback);
+        // Devuelve función para desuscribirse fácilmente
+        return () => this.bus.off(evento, callback);
+    }
+
+    off(evento, callback) {
+        this.bus.off(evento, callback);
+    }
+
+    once(evento, callback) {
+        this.bus.once(evento, callback);
+    }
+
+    emit(evento, datos = null) {
+        this.bus.emit(evento, datos);
     }
 
     // ============================================
@@ -83,7 +107,6 @@ export class Motor {
 
         this._progresoCarga = progress;
 
-        // Avance suave simulado hasta 85% mientras responde el backend
         this._intervaloCarga = setInterval(() => {
             if (!this._progresoCarga) return;
             if (this._progresoCarga.valor < 85) {
@@ -117,7 +140,6 @@ export class Motor {
 
             this.completarCarga("Información cargada");
 
-            // Guardar en el motor usando ?. por si algún campo viene undefined/null
             this.datosInicio = {
                 facturasPendientes: resultado?.facturasPendientes || [],
                 detallesFacturas: resultado?.detallesFacturas || [],
@@ -128,12 +150,8 @@ export class Motor {
 
             this.listo = true;
 
-            // Inyectar en la vista Inicio (si expone el método)
             const vistaInicio = this.vistas.get("Inicio");
-            if (
-                vistaInicio &&
-                typeof vistaInicio.aplicarDatosInicio === "function"
-            ) {
+            if (vistaInicio && typeof vistaInicio.aplicarDatosInicio === "function") {
                 vistaInicio.aplicarDatosInicio(this.datosInicio);
             }
 
@@ -199,9 +217,7 @@ export class Motor {
         const json = await respuesta.json();
 
         if (!json.ok) {
-            throw new Error(
-                json.error || "Error devuelto por Apps Script."
-            );
+            throw new Error(json.error || "Error devuelto por Apps Script.");
         }
 
         return json.resultado;
