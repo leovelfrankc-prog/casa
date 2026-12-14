@@ -59,8 +59,17 @@ export class ModalPago extends Modal {
 
     abrirConPago(pago) {
         this.pagoActual = pago;
+
+        const id = pago?.idPago || "—";
+        const de = pago?.de || pago?.nombreDeudor || pago?.deudor || "—";
+        const a = pago?.a || pago?.nombreAcreedor || pago?.acreedor || "—";
+        const importe =
+            pago?.importe != null && pago?.importe !== ""
+                ? Number(pago.importe).toFixed(2)
+                : "—";
+
         this.resumen.elemento.textContent =
-            `Pago ${pago?.idPago || ""} | De: ${pago?.de || "—"} → A: ${pago?.a || "—"}`;
+            `Pago ${id} | De: ${de} → A: ${a} | Importe: ${importe}`;
 
         if (this.inputArchivo && typeof this.inputArchivo.limpiar === "function") {
             this.inputArchivo.limpiar();
@@ -71,24 +80,52 @@ export class ModalPago extends Modal {
     }
 
     enviar() {
-        // Modo desarrollo
-        const nombre =
+        const pago = this.pagoActual;
+        const idPago = String(pago?.idPago ?? "").trim();
+
+        if (!idPago) {
+            alert("No hay pago seleccionado.");
+            return;
+        }
+
+        if (
+            this.inputArchivo &&
+            typeof this.inputArchivo.esValido === "function" &&
+            !this.inputArchivo.esValido()
+        ) {
+            alert("Debes adjuntar la foto del comprobante.");
+            return;
+        }
+
+        const base64Raw =
+            typeof this.inputArchivo?.obtenerBase64 === "function"
+                ? this.inputArchivo.obtenerBase64()
+                : null;
+
+        const imagenBase64 = String(base64Raw || "").trim();
+        if (!imagenBase64) {
+            alert("Debes adjuntar la foto del comprobante.");
+            return;
+        }
+
+        const nombreArchivo =
             typeof this.inputArchivo?.obtenerNombre === "function"
-                ? this.inputArchivo.obtenerNombre()
-                : "";
+                ? this.inputArchivo.obtenerNombre() || `comprobante_${Date.now()}.jpg`
+                : `comprobante_${Date.now()}.jpg`;
 
-        alert(
-            `Pago enviado (demo)\n` +
-            `ID: ${this.pagoActual?.idPago || "—"}\n` +
-            `De: ${this.pagoActual?.de || "—"}\n` +
-            `A: ${this.pagoActual?.a || "—"}\n` +
-            `Archivo: ${nombre || "(sin archivo)"}`
-        );
-
+        // Solo señal: la vista se encarga del back
         if (this.bus) {
-            this.bus.emit("pago:enviado", {
-                pago: this.pagoActual,
-                nombreArchivo: nombre
+            this.bus.emit("pago:ejecutar", {
+                idPago,
+                pago: {
+                    ...pago,
+                    evidencia: imagenBase64,
+                    nombreArchivo,
+                    imagenBase64
+                },
+                evidencia: imagenBase64,
+                nombreArchivo,
+                imagenBase64
             });
         }
 
