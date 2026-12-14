@@ -92,6 +92,38 @@ export class Motor {
 
             await this.cambiarVista("Inicio");
         });
+
+        this.bus.on("resumen:cerrado", async (payload = {}) => {
+            const resultado = payload?.resultado || {};
+
+            const nuevosPagos =
+                resultado.pagosPendientes ??
+                resultado.pagos ??
+                this.datosInicio.pagosPendientes;
+
+            this.datosInicio = {
+                ...this.datosInicio,
+                pagosPendientes: nuevosPagos,
+                ...(resultado.facturasPendientes !== undefined
+                    ? { facturasPendientes: resultado.facturasPendientes }
+                    : {}),
+                ...(resultado.detallesFacturas !== undefined || resultado.detalle !== undefined
+                    ? {
+                          detallesFacturas:
+                              resultado.detallesFacturas ?? resultado.detalle
+                      }
+                    : {}),
+                ...(resultado.tareas !== undefined ? { tareas: resultado.tareas } : {}),
+                facturasResumen: resultado.facturasResumen ?? null
+            };
+
+            const vistaInicio = this.vistas.get("Inicio");
+            if (vistaInicio && typeof vistaInicio.aplicarDatosInicio === "function") {
+                vistaInicio.aplicarDatosInicio(this.datosInicio);
+            }
+
+            await this.cambiarVista("Inicio");
+        });
     }
 
     // ============================================
