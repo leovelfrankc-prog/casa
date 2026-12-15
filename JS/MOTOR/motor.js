@@ -2,6 +2,7 @@ import {
     VistaInicio,
     VistaCompras,
     VistaResumenMensual,
+    VistaInstalacion,
     Progress,
     BusEvents
 } from "../REGISTRO.js";
@@ -9,11 +10,13 @@ import {
 const URL_API_APPS_SCRIPT =
     "https://script.google.com/macros/s/AKfycby7iaBBROOoevvatzpYaOY9ObDXVRr8E_2_-Y2amx7w3Le0w0AdzZDzEJzojZ-MLSBdyg/exec";
 
+const VISTAS_OCULTAS_EN_MENU = new Set(["Instalacion"]);
+
 export class Motor {
 
     constructor(urlApi = URL_API_APPS_SCRIPT) {
         this.urlApi = urlApi;
-        this.idUsuario = "USR-0001";
+        this.idUsuario = localStorage.getItem("idUsuario") || null;
 
         this.vistaActual = null;
         this._progresoCarga = null;
@@ -21,7 +24,6 @@ export class Motor {
 
         // Estado de instalación PWA
         this._deferredPrompt = null;
-        this._bannerInstalacion = null;
         this._registrarEventosInstalacion();
 
         // Bus global entre vistas
@@ -39,9 +41,10 @@ export class Motor {
 
         this.listo = false;
 
-        console.log("[Motor] Iniciando...");
+        console.log("[Motor] Iniciando... idUsuario:", this.idUsuario);
 
         this.vistas = new Map([
+            ["Instalacion", new VistaInstalacion(this)],
             ["Inicio", new VistaInicio(this)],
             ["Compras", new VistaCompras(this)],
             ["Resumen", new VistaResumenMensual(this)]
@@ -60,17 +63,18 @@ export class Motor {
             event.preventDefault();
             this._deferredPrompt = event;
             console.log("[Motor] beforeinstallprompt capturado");
-
-            // Si el usuario ya inició y no está instalada, mostrar el aviso nativo
-            if (this.listo && !this._estaInstalada()) {
-                this._mostrarAvisoInstalacionNativo();
-            }
+            this.emit("pwa:prompt-listo", { event });
         });
 
         window.addEventListener("appinstalled", () => {
             console.log("[Motor] Aplicación instalada correctamente");
             this._deferredPrompt = null;
-            this._ocultarAvisoInstalacion();
+            this.emit("pwa:instalada");
+
+            const vistaInstalacion = this.vistas.get("Instalacion");
+            if (this.vistaActual === "Instalacion" && vistaInstalacion) {
+                vistaInstalacion._avanzarTrasInstalacion?.("evento-appinstalled");
+            }
         });
     }
 
@@ -83,136 +87,6 @@ export class Motor {
         const esIosStandalone = Boolean(window.navigator.standalone);
 
         return Boolean(esStandalone || esIosStandalone);
-    }
-
-    _ocultarAvisoInstalacion() {
-        if (this._bannerInstalacion) {
-            this._bannerInstalacion.remove();
-            this._bannerInstalacion = null;
-        }
-    }
-
-    _mostrarAvisoInstalacionNativo() {
-        if (this._estaInstalada()) {
-            this._ocultarAvisoInstalacion();
-            return;
-        }
-
-        if (this._bannerInstalacion) {
-            return;
-        }
-
-        const overlay = document.createElement("div");
-        overlay.id = "pwa-install-sheet";
-        overlay.className = "position-fixed bottom-0 start-0 end-0 p-3 bg-white border-top shadow-lg";
-        overlay.style.zIndex = "1080";
-        overlay.style.borderTopLeftRadius = "18px";
-        overlay.style.borderTopRightRadius = "18px";
-
-        overlay.innerHTML = `
-            <div class="container" style="max-width: 540px;">
-                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                    <div class="d-flex align-items-center gap-3">
-                        <img
-                            src="./iconos/icon-192.png"
-                            alt="Casa"
-                            width="48"
-                            height="48"
-                            class="rounded-3 border flex-shrink-0"
-                        >
-                        <div>
-                            <div class="fw-bold text-dark lh-sm">Instalar Casa</div>
-                            <div class="small text-muted">leovelfrankc-prog.github.io</div>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        class="btn-close"
-                        aria-label="Cerrar"
-                        id="btnCerrarAvisoInstalacion"
-                    ></button>
-                </div>
-
-                <p class="small text-secondary mb-3" id="textoAyudaInstalacion">
-                    Agrega Casa a tu pantalla de inicio para abrirla como aplicación y acceder más rápido.
-                </p>
-
-                <div class="d-flex justify-content-end gap-2">
-                    <button
-                        type="button"
-                        class="btn btn-light btn-sm px-3"
-                        id="btnCancelarInstalacion"
-                    >
-                        Ahora no
-                    </button>
-                    <button
-                        type="button"
-                        class="btn btn-primary btn-sm px-4 fw-semibold"
-                        id="btnConfirmarInstalacion"
-                    >
-                        Instalar
-                    </button>
-                </div>
-            </div>
-        `;
-
-        document.body.appendChild(overlay);
-        this._bannerInstalacion = overlay;
-
-        overlay.querySelector("#btnCerrarAvisoInstalacion")?.addEventListener("click", () => {
-            this._ocultarAvisoInstalacion();
-        });
-
-        overlay.querySelector("#btnCancelarInstalacion")?.addEventListener("click", () => {
-            this._ocultarAvisoInstalacion();
-        });
-
-        overlay.querySelector("#btnConfirmarInstalacion")?.addEventListener("click", async () => {
-            await this._ejecutarInstalacion();
-        });
-    }
-
-    async _ejecutarInstalacion() {
-        if (this._estaInstalada()) {
-            this._ocultarAvisoInstalacion();
-            return;
-        }
-
-        if (this._deferredPrompt) {
-            try {
-                const promptEvent = this._deferredPrompt;
-                this._deferredPrompt = null;
-
-                promptEvent.prompt();
-                const { outcome } = await promptEvent.userChoice;
-                console.log("[Motor] Resultado instalación:", outcome);
-
-                if (outcome === "accepted") {
-                    this._ocultarAvisoInstalacion();
-                }
-                return;
-            } catch (error) {
-                console.warn("[Motor] Error al lanzar prompt de instalación:", error);
-            }
-        }
-
-        // Respaldo para navegadores en Android donde el prompt automático aún no está disponible
-        const ayudaEl = this._bannerInstalacion?.querySelector("#textoAyudaInstalacion");
-        if (ayudaEl) {
-            ayudaEl.innerHTML =
-                "Para instalar en Android: toca el menú del navegador (<strong>⋮</strong>) y elige <strong>Instalar aplicación</strong> o <strong>Agregar a la pantalla principal</strong>.";
-        }
-    }
-
-    _verificarInstalacionAlIniciar() {
-        if (this._estaInstalada()) {
-            console.log("[Motor] PWA ya instalada en el dispositivo");
-            this._ocultarAvisoInstalacion();
-            return;
-        }
-
-        console.log("[Motor] PWA no instalada; mostrando aviso de instalación");
-        this._mostrarAvisoInstalacionNativo();
     }
 
     // ============================================
@@ -356,14 +230,40 @@ export class Motor {
         if (label && texto) label.textContent = texto;
     }
 
+    async _asegurarInstalacionYUsuario() {
+        this.idUsuario = localStorage.getItem("idUsuario") || this.idUsuario || null;
+
+        const vistaInstalacion = this.vistas.get("Instalacion");
+        if (!vistaInstalacion) {
+            return this.idUsuario;
+        }
+
+        const yaInstalada = this._estaInstalada();
+        if (yaInstalada && this.idUsuario) {
+            return this.idUsuario;
+        }
+
+        await this.cambiarVista("Instalacion");
+
+        const idResuelto = await vistaInstalacion.esperarAcceso();
+        this.idUsuario = idResuelto || localStorage.getItem("idUsuario") || null;
+        return this.idUsuario;
+    }
+
     async inicio() {
         try {
+            const idUsuario = await this._asegurarInstalacionYUsuario();
+
+            if (!idUsuario) {
+                throw new Error("No se encontró un idUsuario válido para iniciar sesión.");
+            }
+
             this.mostrarCargando("Cargando información...", 15);
 
-            console.log("[Motor] Solicitud inicio al back...");
+            console.log("[Motor] Solicitud inicio al back para:", idUsuario);
 
             const resultado = await this.enviarAccion("iniciar", {
-                idUsuario: this.idUsuario
+                idUsuario
             });
 
             this.completarCarga("Información cargada");
@@ -386,7 +286,6 @@ export class Motor {
             console.log("[Motor] Datos de inicio listos", this.datosInicio);
 
             await this.cambiarVista("Inicio");
-            this._verificarInstalacionAlIniciar();
 
         } catch (error) {
             this._detenerAnimacionCarga();
@@ -410,8 +309,6 @@ export class Motor {
                     () => this.inicio()
                 );
             }
-
-            this._verificarInstalacionAlIniciar();
         }
     }
 
@@ -510,6 +407,10 @@ export class Motor {
         menuContainer.replaceChildren();
 
         this.vistas.forEach((vista, nombre) => {
+            if (VISTAS_OCULTAS_EN_MENU.has(nombre)) {
+                return;
+            }
+
             const boton = document.createElement("button");
             boton.type = "button";
             boton.textContent = nombre;
