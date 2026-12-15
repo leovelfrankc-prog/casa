@@ -18,6 +18,7 @@ export class ModalDetalleFactura extends Modal {
         this.bus = bus;
         this.facturaActual = null;
         this.detallesActuales = [];
+        this._guardando = false;
 
         this.onCambiarParticipacion =
             typeof config.onCambiarParticipacion === "function"
@@ -60,7 +61,9 @@ export class ModalDetalleFactura extends Modal {
     _construirConfirmacion() {
         this.modalConfirmacion = new Modal({
             id: "modalConfirmacionDetalle",
-            titulo: "Confirmar cambios"
+            titulo: "Confirmar cambios",
+            cerrarAlClickFuera: false,
+            cerrarConEscape: false
         });
 
         this.modalConfirmacion.establecerTamaño("sm");
@@ -75,18 +78,24 @@ export class ModalDetalleFactura extends Modal {
             textoAceptar: "Aceptar",
             textoCancelar: "Cancelar",
             onAceptar: () => {
+                if (this._guardando) return;
+
+                this._establecerEstadoGuardando(true);
+
                 if (this.bus) {
                     this.bus.emit("factura:guardarDetalle", {
                         factura: this.facturaActual,
                         detalles: this.detallesActuales || []
                     });
                 }
-                this.modalConfirmacion.cerrar();
             },
             onCancelar: () => {
-                this.modalConfirmacion.cerrar();
+                if (!this._guardando) {
+                    this.modalConfirmacion.cerrar();
+                }
             },
-            cerrarAlAceptar: false
+            cerrarAlAceptar: false,
+            cerrarAlCancelar: false
         });
     }
 
@@ -96,8 +105,13 @@ export class ModalDetalleFactura extends Modal {
                 textoAceptar: "Guardar",
                 textoCancelar: "Cerrar",
                 onAceptar: () => this.pedirConfirmacion(),
-                onCancelar: () => this.cerrar(),
-                cerrarAlAceptar: false
+                onCancelar: () => {
+                    if (!this._guardando) {
+                        this.cerrar();
+                    }
+                },
+                cerrarAlAceptar: false,
+                cerrarAlCancelar: false
             });
             return;
         }
@@ -111,7 +125,11 @@ export class ModalDetalleFactura extends Modal {
             texto: "Cerrar",
             className: "btn btn-outline-secondary"
         });
-        btnCerrar.elemento.addEventListener("click", () => this.cerrar());
+        btnCerrar.elemento.addEventListener("click", () => {
+            if (!this._guardando) {
+                this.cerrar();
+            }
+        });
 
         const btnGuardar = new Boton({
             texto: "Guardar",
@@ -129,7 +147,69 @@ export class ModalDetalleFactura extends Modal {
         }
     }
 
+    _establecerEstadoGuardando(guardando) {
+        this._guardando = Boolean(guardando);
+
+        const btnConfirmar = this.modalConfirmacion?.botonAceptar;
+        const btnCancelarConfirmar = this.modalConfirmacion?.botonCancelar;
+        const btnGuardarPrincipal = this.botonAceptar;
+        const btnCerrarPrincipal = this.botonCancelar;
+
+        if (btnConfirmar) {
+            guardando ? btnConfirmar.deshabilitar() : btnConfirmar.habilitar();
+            btnConfirmar.establecerTexto(guardando ? "Guardando..." : "Aceptar");
+        }
+
+        if (btnCancelarConfirmar) {
+            guardando
+                ? btnCancelarConfirmar.deshabilitar()
+                : btnCancelarConfirmar.habilitar();
+        }
+
+        if (btnGuardarPrincipal) {
+            guardando
+                ? btnGuardarPrincipal.deshabilitar()
+                : btnGuardarPrincipal.habilitar();
+            btnGuardarPrincipal.establecerTexto(
+                guardando ? "Guardando..." : "Guardar"
+            );
+        }
+
+        if (btnCerrarPrincipal) {
+            guardando
+                ? btnCerrarPrincipal.deshabilitar()
+                : btnCerrarPrincipal.habilitar();
+        }
+
+        if (this.botonCerrar) {
+            guardando
+                ? this.botonCerrar.deshabilitar()
+                : this.botonCerrar.habilitar();
+        }
+
+        if (this.modalConfirmacion?.botonCerrar) {
+            guardando
+                ? this.modalConfirmacion.botonCerrar.deshabilitar()
+                : this.modalConfirmacion.botonCerrar.habilitar();
+        }
+    }
+
+    finalizarGuardado(exito = true) {
+        this._establecerEstadoGuardando(false);
+
+        if (exito) {
+            if (this.modalConfirmacion?.estaVisible?.()) {
+                this.modalConfirmacion.cerrar();
+            }
+            if (this.estaVisible?.()) {
+                this.cerrar();
+            }
+        }
+    }
+
     pedirConfirmacion() {
+        if (this._guardando) return;
+
         if (!this.facturaActual) {
             alert("No hay factura cargada.");
             return;
@@ -138,6 +218,7 @@ export class ModalDetalleFactura extends Modal {
     }
 
     cargarDetalle(factura, detalles = []) {
+        this._establecerEstadoGuardando(false);
         this.facturaActual = factura;
         this.detallesActuales = detalles;
 
@@ -165,6 +246,8 @@ export class ModalDetalleFactura extends Modal {
                     : "btn btn-sm btn-outline-secondary",
                 eventos: {
                     click: () => {
+                        if (this._guardando) return;
+
                         const nuevoEstado = !Boolean(item.participa);
                         item.participa = nuevoEstado;
 
@@ -217,6 +300,7 @@ export class ModalDetalleFactura extends Modal {
     }
 
     limpiar() {
+        this._establecerEstadoGuardando(false);
         this.facturaActual = null;
         this.detallesActuales = [];
         this.resumenEl.elemento.textContent = "";
