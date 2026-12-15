@@ -11,6 +11,9 @@ const URL_API_APPS_SCRIPT =
     "https://script.google.com/macros/s/AKfycby7iaBBROOoevvatzpYaOY9ObDXVRr8E_2_-Y2amx7w3Le0w0AdzZDzEJzojZ-MLSBdyg/exec";
 
 const VISTAS_OCULTAS_EN_MENU = new Set(["Instalacion"]);
+const ETIQUETAS_MENU = {
+    Compras: "Facturar"
+};
 
 export class Motor {
 
@@ -411,13 +414,21 @@ export class Motor {
                 return;
             }
 
+            const etiqueta = ETIQUETAS_MENU[nombre] || nombre;
             const boton = document.createElement("button");
             boton.type = "button";
-            boton.textContent = nombre;
+            boton.textContent = etiqueta;
             boton.className = "btn btn-outline-light btn-sm";
             boton.addEventListener("click", () => this.cambiarVista(nombre));
             menuContainer.appendChild(boton);
         });
+
+        const btnActualizar = document.createElement("button");
+        btnActualizar.type = "button";
+        btnActualizar.textContent = "Actualizar";
+        btnActualizar.className = "btn btn-outline-info btn-sm";
+        btnActualizar.addEventListener("click", () => this.inicio());
+        menuContainer.appendChild(btnActualizar);
     }
 }
 
