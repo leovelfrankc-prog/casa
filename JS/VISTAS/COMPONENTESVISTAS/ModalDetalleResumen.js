@@ -13,28 +13,42 @@ export class ModalDetalleResumen extends Modal {
         this.establecerTamaño("lg");
 
         this.resumenEl = new Componente("p");
-        this.resumenEl.elemento.className = "text-muted mb-3";
+        this.resumenEl.elemento.className = "text-muted small mb-3";
 
         this.tablaDetalle = new Tabla({
             striped: true,
             hover: true,
-            small: true
+            small: true,
+            className: "table table-striped table-hover table-sm align-middle mb-0 text-nowrap"
         });
 
-        const cuerpo = new Contenedor("div");
+        // Contenedor con scroll horizontal real para móviles
+        this.contenedorTabla = new Contenedor("div", {
+            className: "table-responsive border rounded",
+            atributos: {
+                style: "max-height: 60vh; overflow: auto; -webkit-overflow-scrolling: touch;"
+            }
+        });
+        this.contenedorTabla.agregar(this.tablaDetalle);
+
+        const cuerpo = new Contenedor("div", {
+            className: "w-100"
+        });
         cuerpo
             .agregar(this.resumenEl)
-            .agregar(this.tablaDetalle);
+            .agregar(this.contenedorTabla);
 
         this.establecerCuerpo(cuerpo);
 
-        this.agregarBotonesAceptarCancelar({
-            textoAceptar: "Cerrar",
-            textoCancelar: "Cerrar",
-            onAceptar: () => this.cerrar(),
-            onCancelar: () => this.cerrar(),
-            cerrarAlAceptar: true
+        const btnCerrar = new Boton({
+            texto: "Cerrar",
+            className: "btn btn-secondary",
+            eventos: {
+                click: () => this.cerrar()
+            }
         });
+
+        this.agregarBotones(btnCerrar);
     }
 
     /**
@@ -63,7 +77,6 @@ export class ModalDetalleResumen extends Modal {
                     : "—"
             }`;
 
-        // Si no vienen nombres, se deducen de las líneas
         let participantes = [...nombresParticipantes];
         if (!participantes.length) {
             const set = new Set();
@@ -116,6 +129,12 @@ export class ModalDetalleResumen extends Modal {
 
             this.tablaDetalle.agregarFila(celdas);
         });
+
+        // Reiniciar posición del scroll al abrir una factura distinta
+        if (this.contenedorTabla?.elemento) {
+            this.contenedorTabla.elemento.scrollLeft = 0;
+            this.contenedorTabla.elemento.scrollTop = 0;
+        }
 
         return this;
     }
