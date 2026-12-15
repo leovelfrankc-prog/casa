@@ -1,21 +1,34 @@
-import { Vista, Componente, Contenedor, Boton } from "../REGISTRO.js";
+import {
+    Vista,
+    Componente,
+    Contenedor,
+    Boton,
+    InputTexto,
+    Modal
+} from "../REGISTRO.js";
 
 export class VistaInstalacion extends Vista {
     constructor(motor = null) {
         super("section");
         this.motor = motor;
         this._limpiarPromptBus = null;
+        this._resolucionListo = null;
 
         this.aplicarConfiguracion({
             id: "vista-instalacion",
             className: "container py-5 d-flex justify-content-center align-items-center min-vh-75"
         });
 
-        this._construirUI();
+        this._construirUIInstalacion();
+        this._construirModalRegistro();
         this._registrarListeners();
     }
 
-    _construirUI() {
+    // ============================================
+    // 1. UI DE INSTALACIÓN
+    // ============================================
+
+    _construirUIInstalacion() {
         this.tarjeta = this.registrarComponente(
             new Contenedor("div", {
                 className: "card shadow-sm border-0 w-100",
@@ -29,16 +42,13 @@ export class VistaInstalacion extends Vista {
             })
         );
 
-        // Ícono de la app
         this.iconoWrap = this.registrarComponente(
             new Contenedor("div", {
                 className: "mb-3 d-flex justify-content-center"
             })
         );
 
-        this.iconoImg = this.registrarComponente(
-            new Componente("img", this.bus)
-        );
+        this.iconoImg = this.registrarComponente(new Componente("img", this.bus));
         this.iconoImg.aplicarConfiguracion({
             className: "rounded-4 border shadow-sm",
             atributos: {
@@ -50,29 +60,21 @@ export class VistaInstalacion extends Vista {
         });
         this.iconoWrap.agregar(this.iconoImg);
 
-        // Título
         this.titulo = this.registrarComponente(new Componente("h4", this.bus));
-        this.titulo.aplicarConfiguracion({
-            className: "fw-bold text-dark mb-2"
-        });
+        this.titulo.aplicarConfiguracion({ className: "fw-bold text-dark mb-2" });
         this.titulo.elemento.textContent = "Instala Casa en tu dispositivo";
 
-        // Descripción / ayuda dinámica
         this.descripcion = this.registrarComponente(new Componente("p", this.bus));
-        this.descripcion.aplicarConfiguracion({
-            className: "text-muted small mb-4"
-        });
+        this.descripcion.aplicarConfiguracion({ className: "text-muted small mb-4" });
         this.descripcion.elemento.textContent =
-            "Para continuar, instala la aplicación en tu pantalla de inicio y úsala como una app nativa.";
+            "Instala la aplicación en tu pantalla de inicio para continuar y registrar tu usuario.";
 
-        // Aviso contextual (instrucciones manuales o estado)
         this.aviso = this.registrarComponente(new Componente("div", this.bus));
         this.aviso.aplicarConfiguracion({
             className: "alert alert-info small text-start mb-4",
             oculto: true
         });
 
-        // Botón principal: Instalar aplicación
         this.btnInstalar = this.registrarComponente(
             new Boton({
                 texto: "Instalar aplicación",
@@ -83,14 +85,13 @@ export class VistaInstalacion extends Vista {
             })
         );
 
-        // Botón secundario opcional (útil en desarrollo o si el usuario quiere saltar)
         this.btnContinuarSinInstalar = this.registrarComponente(
             new Boton({
                 texto: "Continuar en navegador",
                 className: "btn btn-link btn-sm text-secondary text-decoration-none w-100",
                 oculto: true,
                 eventos: {
-                    click: () => this._notificarInstalada("omitida")
+                    click: () => this._avanzarTrasInstalacion("omitida")
                 }
             })
         );
@@ -107,39 +108,152 @@ export class VistaInstalacion extends Vista {
         this.agregar(this.tarjeta);
     }
 
-    _registrarListeners() {
-        this.registrarEventos({
-            "instalacion:prompt-disponible": () => {
-                this._actualizarEstadoPrompt();
+    // ============================================
+    // 2. MODAL DE REGISTRO DE USUARIO
+    // ============================================
+
+    _construirModalRegistro() {
+        this.modalRegistro = this.registrarComponente(
+            new Modal({
+                id: "modal-registro-usuario",
+                titulo: "Registro de usuario",
+                cerrarAlClickFuera: false,
+                cerrarConEscape: false
+            })
+        );
+
+        // Ocultar botón X para obligar a completar el registro si aún no tiene idUsuario
+        this.modalRegistro.botonCerrar.ocultar();
+
+        const contenidoModal = new Contenedor("div");
+
+        const instruccion = new Componente("p", this.bus);
+        instruccion.aplicarConfiguracion({
+            className: "text-muted small mb-3"
+        });
+        instruccion.elemento.textContent =
+            "Ingresa tu nombre para crear o vincular tu usuario en Casa.";
+
+        const etiqueta = new Componente("label", this.bus);
+        etiqueta.aplicarConfiguracion({
+            className: "form-label fw-semibold small",
+            atributos: { for: "inputNombreUsuario" }
+        });
+        etiqueta.elemento.textContent = "Nombre";
+
+        this.inputNombre = new InputTexto({
+            id: "inputNombreUsuario",
+            nombre: "nombre",
+            className: "form-control mb-2",
+            obligatorio: true,
+            atributos: {
+                placeholder: "Ej. Leo",
+                autocomplete: "name"
             },
-            "instalacion:completada": (datos) => {
-                this.btnInstalar.deshabilitar();
-                this.btnInstalar.establecerTexto("Instalada");
-                this._mostrarAviso(
-                    "Aplicación instalada correctamente. Preparando tu sesión...",
-                    "success"
-                );
-                if (this.motor?.bus && this.motor.bus !== this.bus) {
-                    this.motor.bus.emit("instalacion:completada", datos);
+            eventos: {
+                keydown: (e) => {
+                    if (e.key === "Enter") {
+                        e.preventDefault();
+                        this._enviarRegistroUsuario();
+                    }
                 }
             }
         });
 
-        // Escuchar al bus global de Motor si llega beforeinstallprompt después de montar la vista
+        this.errorRegistro = new Componente("div", this.bus);
+        this.errorRegistro.aplicarConfiguracion({
+            className: "text-danger small mt-1",
+            oculto: true
+        });
+
+        contenidoModal
+            .agregar(instruccion)
+            .agregar(etiqueta)
+            .agregar(this.inputNombre)
+            .agregar(this.errorRegistro);
+
+        this.modalRegistro.establecerCuerpo(contenidoModal);
+
+        // Pie con un solo botón de enviar/registrar
+        this.btnRegistrar = new Boton({
+            texto: "Registrar usuario",
+            className: "btn btn-primary w-100 fw-semibold",
+            eventos: {
+                click: () => this._enviarRegistroUsuario()
+            }
+        });
+
+        this.modalRegistro.establecerPie(this.btnRegistrar);
+    }
+
+    async _enviarRegistroUsuario() {
+        this.errorRegistro.ocultar();
+
+        if (!this.inputNombre.esValido()) {
+            this.errorRegistro.elemento.textContent = "Por favor escribe tu nombre.";
+            this.errorRegistro.mostrar();
+            this.inputNombre.elemento.focus();
+            return;
+        }
+
+        const nombre = this.inputNombre.obtenerValor().trim();
+
+        if (!this.motor || typeof this.motor.enviarAccion !== "function") {
+            this.errorRegistro.elemento.textContent = "No hay conexión con Motor.";
+            this.errorRegistro.mostrar();
+            return;
+        }
+
+        try {
+            this.btnRegistrar.deshabilitar();
+            this.btnRegistrar.establecerTexto("Registrando...");
+            this.inputNombre.deshabilitar();
+
+            const respuesta = await this.motor.enviarAccion("registrarUsuario", {
+                nombre
+            });
+
+            // Soporta tanto { idUsuario: "USR-0001" } como string directo por seguridad
+            const idUsuario =
+                typeof respuesta === "string"
+                    ? respuesta.trim()
+                    : String(respuesta?.idUsuario || "").trim();
+
+            if (!idUsuario) {
+                throw new Error("El servidor no devolvió un idUsuario válido.");
+            }
+
+            localStorage.setItem("idUsuario", idUsuario);
+            this.motor.idUsuario = idUsuario;
+
+            this.modalRegistro.cerrar();
+            this._completarFlujo(idUsuario);
+        } catch (error) {
+            console.error("[VistaInstalacion] Error al registrar usuario:", error);
+            this.errorRegistro.elemento.textContent =
+                error.message || "No se pudo registrar el usuario.";
+            this.errorRegistro.mostrar();
+        } finally {
+            this.btnRegistrar.habilitar();
+            this.btnRegistrar.establecerTexto("Registrar usuario");
+            this.inputNombre.habilitar();
+        }
+    }
+
+    // ============================================
+    // 3. FLUJO DE INSTALACIÓN Y ACCESO
+    // ============================================
+
+    _registrarListeners() {
         if (this.motor && typeof this.motor.on === "function") {
             this._limpiarPromptBus = this.motor.on("pwa:prompt-listo", () => {
                 this._actualizarEstadoPrompt();
-                this._mostrarAviso(
-                    "Instalador listo. Toca \"Instalar aplicación\" para continuar.",
-                    "info"
-                );
             });
         }
     }
 
     _actualizarEstadoPrompt() {
-        const tienePrompt = Boolean(this.motor?._deferredPrompt);
-        if (tienePrompt) {
+        if (this.motor?._deferredPrompt) {
             this.btnInstalar.habilitar();
             this.btnInstalar.establecerTexto("Instalar aplicación");
         }
@@ -166,13 +280,9 @@ export class VistaInstalacion extends Vista {
         );
     }
 
-    _notificarInstalada(origen = "nativo") {
-        this.bus.emit("instalacion:completada", { origen });
-    }
-
     async _onClickInstalar() {
-        if (this.motor && typeof this.motor._estaInstalada === "function" && this.motor._estaInstalada()) {
-            this._notificarInstalada("ya-instalada");
+        if (this.motor?._estaInstalada?.()) {
+            this._avanzarTrasInstalacion("ya-instalada");
             return;
         }
 
@@ -190,12 +300,12 @@ export class VistaInstalacion extends Vista {
                 console.log("[VistaInstalacion] Resultado userChoice:", outcome);
 
                 if (outcome === "accepted") {
-                    this._notificarInstalada("aceptado");
+                    this._avanzarTrasInstalacion("aceptado");
                 } else {
                     this.btnInstalar.habilitar();
                     this.btnInstalar.establecerTexto("Instalar aplicación");
                     this._mostrarAviso(
-                        "La instalación fue cancelada. Debes instalar la app para continuar.",
+                        "Debes instalar la aplicación para continuar.",
                         "warning"
                     );
                 }
@@ -207,39 +317,100 @@ export class VistaInstalacion extends Vista {
             }
         }
 
-        // Respaldo si beforeinstallprompt aún no se disparó o el navegador no lo soporta
         if (this._esIos()) {
             this._mostrarAviso(
-                "En iPhone/iPad: toca <strong>Compartir</strong> y luego <strong>Agregar a inicio</strong>. Una vez abierta desde el ícono, continúa aquí.",
+                "En iPhone/iPad: toca <strong>Compartir</strong> y luego <strong>Agregar a inicio</strong>. Ábrela desde el ícono para continuar.",
                 "info"
             );
         } else {
             this._mostrarAviso(
-                "El cuadro automático aún no está disponible. Abre el menú del navegador (<strong>⋮</strong>) y elige <strong>Instalar aplicación</strong> o <strong>Agregar a la pantalla principal</strong>.",
+                "El instalador automático aún no está listo. Abre el menú (<strong>⋮</strong>) y elige <strong>Instalar aplicación</strong>.",
                 "warning"
             );
         }
     }
 
-    async activar() {
-        this._actualizarEstadoPrompt();
+    _avanzarTrasInstalacion(origen = "nativo") {
+        this.tarjeta.ocultar();
+        this.bus.emit("instalacion:completada", { origen });
+        this._evaluarUsuario();
+    }
 
+    _evaluarUsuario() {
+        const idGuardado =
+            this.motor?.idUsuario || localStorage.getItem("idUsuario") || null;
+
+        if (idGuardado) {
+            if (this.motor) {
+                this.motor.idUsuario = idGuardado;
+            }
+            this._completarFlujo(idGuardado);
+            return;
+        }
+
+        this.errorRegistro.ocultar();
+        this.inputNombre.limpiar();
+        this.modalRegistro.abrir();
+        setTimeout(() => this.inputNombre.elemento.focus(), 100);
+    }
+
+    _completarFlujo(idUsuario) {
+        const datos = { idUsuario };
+        this.bus.emit("acceso:listo", datos);
+        if (this.motor?.bus && this.motor.bus !== this.bus) {
+            this.motor.bus.emit("acceso:listo", datos);
+        }
+        if (typeof this._resolucionListo === "function") {
+            const resolver = this._resolucionListo;
+            this._resolucionListo = null;
+            resolver(idUsuario);
+        }
+    }
+
+    /**
+     * Permite que Motor espere hasta que la app esté instalada y exista idUsuario.
+     */
+    esperarAcceso() {
+        const idGuardado =
+            this.motor?.idUsuario || localStorage.getItem("idUsuario") || null;
+
+        if (this.motor?._estaInstalada?.() && idGuardado) {
+            this.motor.idUsuario = idGuardado;
+            return Promise.resolve(idGuardado);
+        }
+
+        return new Promise((resolve) => {
+            this._resolucionListo = resolve;
+            this.activar();
+        });
+    }
+
+    async activar() {
         if (this._esEntornoDesarrollo()) {
             this.btnContinuarSinInstalar.mostrar();
         } else {
             this.btnContinuarSinInstalar.ocultar();
         }
 
-        // Si ya está instalada al activar esta vista, avanzar de inmediato
-        if (this.motor && typeof this.motor._estaInstalada === "function" && this.motor._estaInstalada()) {
-            this._notificarInstalada("ya-instalada");
+        const estaInstalada = Boolean(this.motor?._estaInstalada?.());
+
+        if (!estaInstalada) {
+            this.tarjeta.mostrar();
+            this._actualizarEstadoPrompt();
+            return;
         }
+
+        this.tarjeta.ocultar();
+        this._evaluarUsuario();
     }
 
     destruir() {
         if (typeof this._limpiarPromptBus === "function") {
             this._limpiarPromptBus();
             this._limpiarPromptBus = null;
+        }
+        if (this.modalRegistro?.estaVisible?.()) {
+            this.modalRegistro.cerrar();
         }
         super.destruir();
     }
