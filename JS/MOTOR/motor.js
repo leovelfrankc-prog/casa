@@ -19,6 +19,11 @@ export class Motor {
         this._progresoCarga = null;
         this._intervaloCarga = null;
 
+        // Estado de instalación PWA
+        this._deferredPrompt = null;
+        this._bannerInstalacion = null;
+        this._registrarEventosInstalacion();
+
         // Bus global entre vistas
         this.bus = new BusEvents();
         this._registrarEventosBus();
@@ -44,6 +49,170 @@ export class Motor {
 
         this.crearMenu();
         this.inicio();
+    }
+
+    // ============================================
+    // INSTALACIÓN PWA (ANDROID / NAVEGADORES)
+    // ============================================
+
+    _registrarEventosInstalacion() {
+        window.addEventListener("beforeinstallprompt", (event) => {
+            event.preventDefault();
+            this._deferredPrompt = event;
+            console.log("[Motor] beforeinstallprompt capturado");
+
+            // Si el usuario ya inició y no está instalada, mostrar el aviso nativo
+            if (this.listo && !this._estaInstalada()) {
+                this._mostrarAvisoInstalacionNativo();
+            }
+        });
+
+        window.addEventListener("appinstalled", () => {
+            console.log("[Motor] Aplicación instalada correctamente");
+            this._deferredPrompt = null;
+            this._ocultarAvisoInstalacion();
+        });
+    }
+
+    _estaInstalada() {
+        const esStandalone =
+            window.matchMedia?.("(display-mode: standalone)")?.matches ||
+            window.matchMedia?.("(display-mode: fullscreen)")?.matches ||
+            window.matchMedia?.("(display-mode: minimal-ui)")?.matches;
+
+        const esIosStandalone = Boolean(window.navigator.standalone);
+
+        return Boolean(esStandalone || esIosStandalone);
+    }
+
+    _ocultarAvisoInstalacion() {
+        if (this._bannerInstalacion) {
+            this._bannerInstalacion.remove();
+            this._bannerInstalacion = null;
+        }
+    }
+
+    _mostrarAvisoInstalacionNativo() {
+        if (this._estaInstalada()) {
+            this._ocultarAvisoInstalacion();
+            return;
+        }
+
+        if (this._bannerInstalacion) {
+            return;
+        }
+
+        const overlay = document.createElement("div");
+        overlay.id = "pwa-install-sheet";
+        overlay.className = "position-fixed bottom-0 start-0 end-0 p-3 bg-white border-top shadow-lg";
+        overlay.style.zIndex = "1080";
+        overlay.style.borderTopLeftRadius = "18px";
+        overlay.style.borderTopRightRadius = "18px";
+
+        overlay.innerHTML = `
+            <div class="container" style="max-width: 540px;">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-3">
+                        <img
+                            src="./iconos/icon-192.png"
+                            alt="Casa"
+                            width="48"
+                            height="48"
+                            class="rounded-3 border flex-shrink-0"
+                        >
+                        <div>
+                            <div class="fw-bold text-dark lh-sm">Instalar Casa</div>
+                            <div class="small text-muted">leovelfrankc-prog.github.io</div>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        class="btn-close"
+                        aria-label="Cerrar"
+                        id="btnCerrarAvisoInstalacion"
+                    ></button>
+                </div>
+
+                <p class="small text-secondary mb-3" id="textoAyudaInstalacion">
+                    Agrega Casa a tu pantalla de inicio para abrirla como aplicación y acceder más rápido.
+                </p>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <button
+                        type="button"
+                        class="btn btn-light btn-sm px-3"
+                        id="btnCancelarInstalacion"
+                    >
+                        Ahora no
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-primary btn-sm px-4 fw-semibold"
+                        id="btnConfirmarInstalacion"
+                    >
+                        Instalar
+                    </button>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(overlay);
+        this._bannerInstalacion = overlay;
+
+        overlay.querySelector("#btnCerrarAvisoInstalacion")?.addEventListener("click", () => {
+            this._ocultarAvisoInstalacion();
+        });
+
+        overlay.querySelector("#btnCancelarInstalacion")?.addEventListener("click", () => {
+            this._ocultarAvisoInstalacion();
+        });
+
+        overlay.querySelector("#btnConfirmarInstalacion")?.addEventListener("click", async () => {
+            await this._ejecutarInstalacion();
+        });
+    }
+
+    async _ejecutarInstalacion() {
+        if (this._estaInstalada()) {
+            this._ocultarAvisoInstalacion();
+            return;
+        }
+
+        if (this._deferredPrompt) {
+            try {
+                const promptEvent = this._deferredPrompt;
+                this._deferredPrompt = null;
+
+                promptEvent.prompt();
+                const { outcome } = await promptEvent.userChoice;
+                console.log("[Motor] Resultado instalación:", outcome);
+
+                if (outcome === "accepted") {
+                    this._ocultarAvisoInstalacion();
+                }
+                return;
+            } catch (error) {
+                console.warn("[Motor] Error al lanzar prompt de instalación:", error);
+            }
+        }
+
+        // Respaldo para navegadores en Android donde el prompt automático aún no está disponible
+        const ayudaEl = this._bannerInstalacion?.querySelector("#textoAyudaInstalacion");
+        if (ayudaEl) {
+            ayudaEl.innerHTML =
+                "Para instalar en Android: toca el menú del navegador (<strong>⋮</strong>) y elige <strong>Instalar aplicación</strong> o <strong>Agregar a la pantalla principal</strong>.";
+        }
+    }
+
+    _verificarInstalacionAlIniciar() {
+        if (this._estaInstalada()) {
+            console.log("[Motor] PWA ya instalada en el dispositivo");
+            this._ocultarAvisoInstalacion();
+            return;
+        }
+
+        console.log("[Motor] PWA no instalada; mostrando aviso de instalación");
+        this._mostrarAvisoInstalacionNativo();
     }
 
     // ============================================
@@ -217,6 +386,7 @@ export class Motor {
             console.log("[Motor] Datos de inicio listos", this.datosInicio);
 
             await this.cambiarVista("Inicio");
+            this._verificarInstalacionAlIniciar();
 
         } catch (error) {
             this._detenerAnimacionCarga();
@@ -240,6 +410,8 @@ export class Motor {
                     () => this.inicio()
                 );
             }
+
+            this._verificarInstalacionAlIniciar();
         }
     }
 
