@@ -433,3 +433,5 @@ export class Motor {
 }
 
 window.session = new Motor();
+
+window.session = new Motor();
