@@ -279,7 +279,45 @@ export class VistaInicio extends Vista {
         console.log("[VistaInicio] Participación actualizada", payload);
     }
 
+    _obtenerBotonesDetalleFactura() {
+        const botones = [];
+
+        const candidatosPrincipales = [
+            this.modalDetalle?.botonGuardar,
+            this.modalDetalle?.btnGuardar,
+            this.modalDetalle?.botonAceptar,
+            this.modalDetalle?.modalConfirmacion?.botonAceptar
+        ];
+
+        for (const comp of candidatosPrincipales) {
+            if (comp?.elemento && !botones.some((b) => b.elemento === comp.elemento)) {
+                botones.push(comp);
+            }
+        }
+
+        const modalesActivos = document.querySelectorAll(".modal.show");
+        modalesActivos.forEach((modalEl) => {
+            const btnPrimario = modalEl.querySelector(
+                ".modal-footer .btn-primary, .modal-footer button:last-child"
+            );
+            if (btnPrimario && !botones.some((b) => b.elemento === btnPrimario)) {
+                botones.push({
+                    elemento: btnPrimario,
+                    deshabilitar: () => { btnPrimario.disabled = true; },
+                    habilitar: () => { btnPrimario.disabled = false; },
+                    establecerTexto: (txt) => { btnPrimario.textContent = txt; },
+                    obtenerTexto: () => btnPrimario.textContent
+                });
+            }
+        });
+
+        return botones;
+    }
+
     async guardarDetalleFactura(payload) {
+        const botones = this._obtenerBotonesDetalleFactura();
+        const textosOriginales = botones.map((b) => b.obtenerTexto?.() ?? b.elemento?.textContent ?? "");
+
         try {
             const factura = payload?.factura;
             const detalles = payload?.detalles || [];
@@ -289,6 +327,11 @@ export class VistaInicio extends Vista {
                 alert("No hay factura para guardar.");
                 return;
             }
+
+            botones.forEach((btn) => {
+                btn.deshabilitar?.();
+                btn.establecerTexto?.("Guardando...");
+            });
 
             const resultado = await this.motor.enviarAccion(
                 "actualizarestadofactura",
@@ -305,12 +348,22 @@ export class VistaInicio extends Vista {
             this.aplicarDatosInicio(resultado || {});
             this.renderizarTablas();
 
+            if (typeof this.modalDetalle?.modalConfirmacion?.cerrar === "function") {
+                this.modalDetalle.modalConfirmacion.cerrar();
+            }
             if (typeof this.modalDetalle?.cerrar === "function") {
                 this.modalDetalle.cerrar();
             }
         } catch (error) {
             console.error("[VistaInicio] Error al guardar detalle", error);
             alert(`No se pudo guardar: ${error.message || error}`);
+        } finally {
+            botones.forEach((btn, idx) => {
+                btn.habilitar?.();
+                if (textosOriginales[idx]) {
+                    btn.establecerTexto?.(textosOriginales[idx]);
+                }
+            });
         }
     }
 
