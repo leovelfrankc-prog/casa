@@ -177,7 +177,7 @@ export class VistaInicio extends Vista {
             : [];
         this.pagosPendientes = normalizados.pagosPendientes;
 
-        if (this.tablaTareas && this.motor?.idUsuario) {
+        if (this.tablaTareas && this.motor?.idUsuario && typeof this.tablaTareas.setIdUsuario === "function") {
             this.tablaTareas.setIdUsuario(this.motor.idUsuario);
         }
 
@@ -203,32 +203,50 @@ export class VistaInicio extends Vista {
     }
 
     renderizarTablas() {
-        if (this.tablaTareas && this.motor?.idUsuario) {
-            this.tablaTareas.setIdUsuario(this.motor.idUsuario);
+        console.log("[VistaInicio] renderizarTablas -> facturasPendientes:", this.facturasPendientes);
+
+        try {
+            if (this.tablaTareas && this.motor?.idUsuario && typeof this.tablaTareas.setIdUsuario === "function") {
+                this.tablaTareas.setIdUsuario(this.motor.idUsuario);
+            }
+        } catch (err) {
+            console.error("[VistaInicio] Error setIdUsuario:", err);
         }
 
-        if (this.tablaPendientes && typeof this.tablaPendientes.cargarFacturas === "function") {
-            this.tablaPendientes.cargarFacturas([...this.facturasPendientes]);
+        try {
+            if (this.tablaPendientes && typeof this.tablaPendientes.cargarFacturas === "function") {
+                this.tablaPendientes.cargarFacturas([...this.facturasPendientes]);
+            }
+        } catch (err) {
+            console.error("[VistaInicio] Error cargarFacturas:", err);
         }
 
-        if (this.tablaTareas && typeof this.tablaTareas.cargarTareas === "function") {
-            const tareas = this.motor?.datosInicio?.tareas ?? this.tareas ?? [];
-            this.tablaTareas.cargarTareas([...tareas], {
-                idUsuario: this.motor?.idUsuario,
-                vista: this.tablaTareas.vistaActual
-            });
+        try {
+            if (this.tablaTareas && typeof this.tablaTareas.cargarTareas === "function") {
+                const tareas = this.motor?.datosInicio?.tareas ?? this.tareas ?? [];
+                this.tablaTareas.cargarTareas([...tareas], {
+                    idUsuario: this.motor?.idUsuario,
+                    vista: this.tablaTareas.vistaActual
+                });
+            }
+        } catch (err) {
+            console.error("[VistaInicio] Error cargarTareas:", err);
         }
 
-        if (this.tablaPagos && typeof this.tablaPagos.cargarPagos === "function") {
-            const pagos = this.motor?.datosInicio?.pagosPendientes ?? this.pagosPendientes;
-            this.tablaPagos.cargarPagos(this._normalizarPagos(pagos));
+        try {
+            if (this.tablaPagos && typeof this.tablaPagos.cargarPagos === "function") {
+                const pagos = this.motor?.datosInicio?.pagosPendientes ?? this.pagosPendientes;
+                this.tablaPagos.cargarPagos(this._normalizarPagos(pagos));
+            }
+        } catch (err) {
+            console.error("[VistaInicio] Error cargarPagos:", err);
         }
     }
 
     async activar() {
         console.log("[VistaInicio] Activando...");
 
-        if (this.tablaTareas && this.motor?.idUsuario) {
+        if (this.tablaTareas && this.motor?.idUsuario && typeof this.tablaTareas.setIdUsuario === "function") {
             this.tablaTareas.setIdUsuario(this.motor.idUsuario);
         }
 
