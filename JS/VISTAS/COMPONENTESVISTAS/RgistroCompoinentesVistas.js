@@ -13,4 +13,5 @@ export { ModalPago } from "./ModalPago.js";
 export {VistaInicio} from "../VistaInicio.js";
 export {VistaCompras} from "../VistaCompras.js";
 export { VistaResumenMensual } from "../VistaResumenMensual.js";
+export { VistaInstalacion } from "../VistaInstalacion.js";
 
