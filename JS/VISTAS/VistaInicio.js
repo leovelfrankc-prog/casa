@@ -142,11 +142,21 @@ export class VistaInicio extends Vista {
             cacheMotor.pagosPendientes ??
             this.pagosPendientes;
 
+        const facturasRaw =
+            fuente.facturasPendientes ??
+            fuente.facturas ??
+            cacheMotor.facturasPendientes ??
+            this.facturasPendientes ??
+            [];
+
         return {
-            facturasPendientes:
-                fuente.facturasPendientes ?? cacheMotor.facturasPendientes ?? this.facturasPendientes ?? [],
+            facturasPendientes: facturasRaw,
             detallesFacturas:
-                fuente.detallesFacturas ?? cacheMotor.detallesFacturas ?? this.detallesFacturas ?? [],
+                fuente.detallesFacturas ??
+                fuente.detalle ??
+                cacheMotor.detallesFacturas ??
+                this.detallesFacturas ??
+                [],
             tareas:
                 fuente.tareas ?? cacheMotor.tareas ?? this.tareas ?? [],
             pagosPendientes: this._normalizarPagos(pagosRaw)
@@ -181,6 +191,8 @@ export class VistaInicio extends Vista {
             };
         }
 
+        this.renderizarTablas();
+
         console.log("[VistaInicio] Datos de inicio aplicados", {
             facturas: this.facturasPendientes.length,
             detalles: this.detallesFacturas.length,
@@ -195,8 +207,8 @@ export class VistaInicio extends Vista {
             this.tablaTareas.setIdUsuario(this.motor.idUsuario);
         }
 
-        if (this.tablaPendientes) {
-            this.tablaPendientes.cargarFacturas(this.facturasPendientes);
+        if (this.tablaPendientes && typeof this.tablaPendientes.cargarFacturas === "function") {
+            this.tablaPendientes.cargarFacturas([...this.facturasPendientes]);
         }
 
         if (this.tablaTareas && typeof this.tablaTareas.cargarTareas === "function") {
@@ -220,9 +232,13 @@ export class VistaInicio extends Vista {
             this.tablaTareas.setIdUsuario(this.motor.idUsuario);
         }
 
-        if (this.motor?.listo && this.motor.datosInicio) {
+        if (this.motor?.datosInicio) {
             this.aplicarDatosInicio(this.motor.datosInicio);
+        } else {
             this.renderizarTablas();
+        }
+
+        if (this.motor?.listo) {
             return;
         }
 
@@ -235,7 +251,6 @@ export class VistaInicio extends Vista {
             this.tareas.length ||
             hayPagos
         ) {
-            this.renderizarTablas();
             return;
         }
 
@@ -254,8 +269,6 @@ export class VistaInicio extends Vista {
             if (this.motor) {
                 this.motor.listo = true;
             }
-
-            this.renderizarTablas();
         } catch (error) {
             console.error("[VistaInicio] Error cargando datos", error);
         }
@@ -304,7 +317,6 @@ export class VistaInicio extends Vista {
             );
 
             this.aplicarDatosInicio(resultado || {});
-            this.renderizarTablas();
             this.modalDetalle?.finalizarGuardado?.(true);
         } catch (error) {
             console.error("[VistaInicio] Error al guardar detalle", error);
